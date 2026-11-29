@@ -4,12 +4,16 @@
 
 国科大杭州高等研究院（非官方）学生选课经验与校园办事手册
 
-[![在线站点](https://img.shields.io/badge/Live_Site-GitHub_Pages-2563eb?style=flat-square&logo=githubpages&logoColor=white)](https://buleimaginist.github.io/HIAS-101/)
+<p>
+  <a href="https://buleimaginist.github.io/HIAS-101/">
+    <img src="https://img.shields.io/badge/%E6%89%93%E5%BC%80%E6%89%8B%E5%86%8C%E9%A6%96%E9%A1%B5-2563eb?style=for-the-badge&amp;logo=githubpages&amp;logoColor=white" height="42" alt="打开 HIAS 生存手册首页">
+  </a>
+</p>
+
 [![2026秋课表](https://img.shields.io/badge/2026秋课表-10个开课单位_·_126门课程-10b981?style=flat-square)](https://buleimaginist.github.io/HIAS-101/courses/)
 [![VitePress](https://img.shields.io/badge/VitePress-1.6-646cff?style=flat-square&logo=vitepress&logoColor=white)](https://vitepress.dev/)
 [![Vue 3](https://img.shields.io/badge/Vue-3_+_TypeScript-42b883?style=flat-square&logo=vuedotjs&logoColor=white)](https://vuejs.org/)
 
-[首页](https://buleimaginist.github.io/HIAS-101/) ·
 [选课大舞台](https://buleimaginist.github.io/HIAS-101/courses/) ·
 [办事指南](https://buleimaginist.github.io/HIAS-101/life/) ·
 [写课程评价](https://buleimaginist.github.io/HIAS-101/review) ·
