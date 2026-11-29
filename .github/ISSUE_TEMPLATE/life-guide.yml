@@ -1,0 +1,51 @@
+name: 办事指南投稿 / 补充纠错
+description: 新写一条 HIAS 校园办事指南，或对已有页面进行补充与纠错
+title: "[办事指南投稿] 请填写办事主题"
+labels:
+  - life-guide
+body:
+  - type: dropdown
+    id: action_type
+    attributes:
+      label: 投稿类型
+      options:
+        - 新写一条办事指南
+        - 补充或纠错已有页面
+    validations:
+      required: true
+
+  - type: input
+    id: guide_topic
+    attributes:
+      label: 办事主题
+      placeholder: 例如：在读证明打印 / 双浦班车实测 / 校园卡补办
+    validations:
+      required: true
+
+  - type: textarea
+    id: logistics
+    attributes:
+      label: 办事地点、时间、材料
+      placeholder: 例如：云艺行政楼一楼自助机；工作日 8:30-17:00（午休 11:30-13:30）；携带校园卡、身份证
+
+  - type: textarea
+    id: details
+    attributes:
+      label: 详细说明
+      placeholder: 自由填写办理步骤、注意事项或避坑经验（支持 Markdown 格式）
+    validations:
+      required: true
+
+  - type: input
+    id: contributor_name
+    attributes:
+      label: 署名昵称（选填）
+      placeholder: 留空按匿名处理（请勿填真实姓名或学号）
+
+  - type: checkboxes
+    id: compliance
+    attributes:
+      label: 合规确认
+      options:
+        - label: 我确认以上信息基于真实经历，不含未公开的个人手机号、工号等隐私信息。
+          required: true

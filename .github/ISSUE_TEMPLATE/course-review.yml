@@ -1,0 +1,103 @@
+name: 📝 课程经历分享投稿
+description: 为 26 秋已有课程追加修读体验（支持从课程页点「写修读体验」自动预填学期、评分与标签）
+title: "[课程经历分享] 请填写课程名称"
+labels:
+  - course-review
+body:
+  - type: markdown
+    attributes:
+      value: |
+        ### 课程经历分享投稿须知
+        感谢为 **HIAS 选课经验参考** 贡献真实经验！写之前不妨优先回答这 4 个最值得问的问题：
+        1. **这门课适合什么基础？**
+        2. **平时每周大约投入多久？**
+        3. **考核怎么准备？**
+        4. **选课前你最希望知道什么？**
+
+        > **社区底线**：客观陈述（禁止人身攻击）、注意脱敏（勿含个人真实姓名/学号/联系方式，教师统一使用拼音首字母大写）、严禁上传受版权保护的历年试卷原题或未公开课件。
+
+  - type: input
+    id: course_name
+    attributes:
+      label: 课程名称
+      description: 请填写 26 秋课表中的完整课程名称
+      placeholder: 例如：深度学习 / 心理学与心理健康
+    validations:
+      required: true
+
+  - type: input
+    id: college_and_type
+    attributes:
+      label: 开课单位与课程性质
+      description: 注明开课学院、课程性质及学分/学时
+      placeholder: 例如：智能科学与技术学院｜专业核心课｜3 学分 / 60 学时
+    validations:
+      required: true
+
+  - type: input
+    id: teacher_and_term
+    attributes:
+      label: 修读学期与授课教师（首字母大写）
+      description: 学期从 2026 秋起，教师姓名请使用拼音首字母大写（如 ZS、LS）
+      placeholder: 例如：2026 秋｜XJG、LS
+    validations:
+      required: true
+
+  - type: textarea
+    id: scores_and_tags
+    attributes:
+      label: 四维评分、匿名成绩区间与课程标签（选填）
+      description: 若从课程页点击「写修读体验」跳转而来，本栏已自动预填
+      placeholder: |
+        评分：综合 5/5｜给分 4/5｜轻松 3/5｜收获 5/5
+        匿名成绩区间：90–94
+        标签：#干货拉满 #给分奶妈 #实验任务多
+
+  - type: textarea
+    id: attendance_and_workload
+    attributes:
+      label: 考勤与平时投入（每周大约投入多久）
+      description: 说明点名/签到方式、作业频率、实验或小组协作负担
+      placeholder: |
+        - 考勤方式：基本不点名 / 随机抽点 2 次
+        - 每周投入：除上课外每周约 3–4 小时完成实验和文献阅读
+    validations:
+      required: true
+
+  - type: textarea
+    id: exam_and_grading
+    attributes:
+      label: 考核准备与给分体验
+      description: 说明考核形式、如何备考与拿高分的关键点、个人体感给分情况
+      placeholder: |
+        - 考核怎么准备：平时 40% + 期末大作业 60%，建议提前 3 周定题
+        - 给分体验：认真完成作业与实验拿到 90+ 难度不大
+    validations:
+      required: true
+
+  - type: textarea
+    id: takeaways_and_tips
+    attributes:
+      label: 适合基础、课程收获与避雷建议
+      description: 回答“这门课适合什么基础”“选课前你最希望知道什么”以及推荐人群
+      placeholder: |
+        - 适合基础：具备基础 Python 与线性代数即可跟上
+        - 选课前最希望知道的事：第 13 周大作业和期末周撞期，强烈建议提前组队
+        - 推荐人群：想夯实基础并积累科研实验经验的同学
+    validations:
+      required: true
+
+  - type: input
+    id: author_and_leaderboard
+    attributes:
+      label: 署名与用户评价数排行榜意愿（选填）
+      description: 若希望计入「用户评价数排行榜」并支持点击昵称查看你的全部评价，请填写一个代号昵称（勿填真名/学号）；留空则完全匿名
+      placeholder: 例如：参与用户评价数排行榜｜署名：选课课代表（或填：不参与排行榜）
+
+  - type: checkboxes
+    id: compliance
+    attributes:
+      label: 合规确认
+      options:
+        - label: 我确认以上内容为个人真实主观体验，已做好隐私脱敏（教师仅以首字母表示），且不包含受版权保护的历年试卷原题或未公开课件。
+          required: true

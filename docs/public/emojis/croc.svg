@@ -1,0 +1,96 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 160" width="512" height="512" fill="none">
+  <defs>
+    <linearGradient id="crocBody" x1="80" y1="16" x2="80" y2="146" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#8FD070" />
+      <stop offset="55%" stop-color="#80C664" />
+      <stop offset="100%" stop-color="#73BA58" />
+    </linearGradient>
+    <linearGradient id="crocEye" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#EEFFE0" />
+      <stop offset="100%" stop-color="#D8F8BF" />
+    </linearGradient>
+    <clipPath id="leftEyeClip">
+      <path d="M 44 37 L 78 42 C 77.5 56.5 70 64.5 60.5 64.5 C 50.5 64.5 43.5 55.5 44 37 Z" />
+    </clipPath>
+    <clipPath id="rightEyeClip">
+      <path d="M 92 42 L 126 37 C 126.5 55.5 119.5 64.5 109.5 64.5 C 100 64.5 92.5 56.5 92 42 Z" />
+    </clipPath>
+  </defs>
+
+  <!-- Crocodile head silhouette -->
+  <path
+    d="M 35 63
+       L 35 52
+       C 35 28 46 17 62 17
+       C 73 17 80.5 21.5 86 28.5
+       C 91.5 21.5 99 17 111 17
+       C 130 17 143 30 143 52
+       L 143 114
+       C 143 131 131 143 113 143
+       L 42 143
+       C 24 143 14 131 14 113
+       L 14 82
+       C 14 69 22 63 35 63 Z"
+    fill="url(#crocBody)"
+    stroke="#104914"
+    stroke-width="6.8"
+    stroke-linejoin="round"
+    stroke-linecap="round"
+  />
+
+  <!-- Nostril -->
+  <circle cx="25.5" cy="77" r="4" fill="#104914" />
+
+  <!-- Left eye -->
+  <path
+    d="M 44 37 L 78 42 C 77.5 56.5 70 64.5 60.5 64.5 C 50.5 64.5 43.5 55.5 44 37 Z"
+    fill="url(#crocEye)"
+  />
+  <g clip-path="url(#leftEyeClip)">
+    <ellipse cx="60.5" cy="51.5" rx="4.6" ry="13.5" fill="#104914" />
+  </g>
+  <path
+    d="M 44 37 L 78 42 C 77.5 56.5 70 64.5 60.5 64.5 C 50.5 64.5 43.5 55.5 44 37 Z"
+    fill="none"
+    stroke="#104914"
+    stroke-width="5.6"
+    stroke-linejoin="round"
+    stroke-linecap="round"
+  />
+
+  <!-- Right eye -->
+  <path
+    d="M 92 42 L 126 37 C 126.5 55.5 119.5 64.5 109.5 64.5 C 100 64.5 92.5 56.5 92 42 Z"
+    fill="url(#crocEye)"
+  />
+  <g clip-path="url(#rightEyeClip)">
+    <ellipse cx="109.5" cy="51.5" rx="4.6" ry="13.5" fill="#104914" />
+  </g>
+  <path
+    d="M 92 42 L 126 37 C 126.5 55.5 119.5 64.5 109.5 64.5 C 100 64.5 92.5 56.5 92 42 Z"
+    fill="none"
+    stroke="#104914"
+    stroke-width="5.6"
+    stroke-linejoin="round"
+    stroke-linecap="round"
+  />
+
+  <!-- Mouth & 4 crisp crocodile teeth -->
+  <path
+    d="M 14 98
+       L 112 98
+       C 109 109.5 104 119 97.5 119
+       C 91.5 119 88.5 108 85 108
+       C 81.5 108 78.5 119 73 119
+       C 67.5 119 64.5 108 61 108
+       C 57.5 108 54.5 119 49 119
+       C 43.5 119 40.5 108 37 108
+       C 33.5 108 30.5 119 25 119
+       C 19.5 119 16 109.5 14 98 Z"
+    fill="#FFFFFF"
+    stroke="#104914"
+    stroke-width="5.8"
+    stroke-linejoin="round"
+    stroke-linecap="round"
+  />
+</svg>

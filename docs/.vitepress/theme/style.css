@@ -1,0 +1,262 @@
+:root {
+  /* 高级克制字体栈与舒展字号体系 */
+  --vp-font-family-base: 'SF Pro Display', 'SF Pro Text', 'PingFang SC',
+    'HarmonyOS Sans SC', 'Hiragino Sans GB', 'Microsoft YaHei UI',
+    -apple-system, BlinkMacSystemFont, sans-serif;
+
+  /* Apple 蓝为主调的柔和精致色彩，避免纯黑白视觉疲劳 */
+  --vp-c-brand-1: #2563eb;
+  --vp-c-brand-2: #1d4ed8;
+  --vp-c-brand-3: #1e40af;
+  --vp-c-brand-soft: rgba(37, 99, 235, 0.08);
+
+  --vp-c-bg: #fbfbfd;
+  --vp-c-bg-alt: #f3f5f9;
+  --vp-c-bg-elv: #ffffff;
+  --vp-c-bg-soft: #f3f5f9;
+  --vp-c-divider: rgba(15, 23, 42, 0.08);
+
+  --hias-bg-canvas: #fbfbfd;
+  --hias-bg-surface: #f3f5f9;
+  --hias-bg-card: #ffffff;
+  --hias-bg-hover: #e9eef7;
+
+  --hias-border: rgba(15, 23, 42, 0.08);
+  --hias-border-strong: rgba(15, 23, 42, 0.14);
+  --hias-shadow-xs: 0 1px 2px rgba(15, 23, 42, 0.04);
+  --hias-shadow-sm: 0 3px 12px rgba(15, 23, 42, 0.05);
+  --hias-shadow-md: 0 14px 36px rgba(37, 99, 235, 0.08);
+
+  --hias-text-1: #111827;
+  --hias-text-2: #4b5563;
+  --hias-text-3: #6b7280;
+
+  --hias-accent-bg: #2563eb;
+  --hias-accent-bg-hover: #1d4ed8;
+  --hias-accent-fg: #ffffff;
+  --hias-accent-soft: #eff6ff;
+  --hias-accent-ink: #1d4ed8;
+
+  --hias-focus-ring: rgba(37, 99, 235, 0.16);
+  --hias-star: #d97706;
+  --hias-star-bg: #fef7e6;
+  --hias-bar-1: #2563eb;
+  --hias-bar-2: #0d9488;
+  --hias-bar-3: #6366f1;
+
+  --hias-rose: #be123c;
+  --hias-rose-bg: #fff1f2;
+  --hias-emerald: #047857;
+  --hias-emerald-bg: #ecfdf5;
+
+  --hias-radius-xl: 22px;
+  --hias-radius-lg: 18px;
+  --hias-radius-md: 12px;
+  --hias-radius-pill: 9999px;
+}
+
+.dark {
+  --vp-c-brand-1: #60a5fa;
+  --vp-c-brand-2: #3b82f6;
+  --vp-c-brand-3: #2563eb;
+  --vp-c-brand-soft: rgba(96, 165, 250, 0.14);
+
+  --vp-c-bg: #0b0e14;
+  --vp-c-bg-alt: #121722;
+  --vp-c-bg-elv: #161c28;
+  --vp-c-bg-soft: #161c28;
+  --vp-c-divider: rgba(255, 255, 255, 0.09);
+
+  --hias-bg-canvas: #0b0e14;
+  --hias-bg-surface: #141a26;
+  --hias-bg-card: #121722;
+  --hias-bg-hover: #1e2738;
+
+  --hias-border: rgba(255, 255, 255, 0.09);
+  --hias-border-strong: rgba(255, 255, 255, 0.16);
+  --hias-shadow-xs: 0 1px 3px rgba(0, 0, 0, 0.28);
+  --hias-shadow-sm: 0 4px 14px rgba(0, 0, 0, 0.34);
+  --hias-shadow-md: 0 16px 40px rgba(0, 0, 0, 0.5);
+
+  --hias-text-1: #f3f4f6;
+  --hias-text-2: #9ca3af;
+  --hias-text-3: #6b7280;
+
+  --hias-accent-bg: #3b82f6;
+  --hias-accent-bg-hover: #60a5fa;
+  --hias-accent-fg: #ffffff;
+  --hias-accent-soft: rgba(59, 130, 246, 0.16);
+  --hias-accent-ink: #93c5fd;
+
+  --hias-focus-ring: rgba(96, 165, 250, 0.24);
+  --hias-star: #fbbf24;
+  --hias-star-bg: rgba(251, 191, 36, 0.14);
+  --hias-bar-1: #60a5fa;
+  --hias-bar-2: #2dd4bf;
+  --hias-bar-3: #818cf8;
+
+  --hias-rose: #fb7185;
+  --hias-rose-bg: rgba(251, 113, 133, 0.14);
+  --hias-emerald: #34d399;
+  --hias-emerald-bg: rgba(52, 211, 153, 0.14);
+}
+
+html {
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+}
+
+/* 磨砂玻璃顶栏 + 更大清晰导航字号 */
+.VPNavBar {
+  background-color: rgba(251, 251, 253, 0.84) !important;
+  backdrop-filter: saturate(180%) blur(20px);
+  -webkit-backdrop-filter: saturate(180%) blur(20px);
+}
+
+.dark .VPNavBar {
+  background-color: rgba(11, 14, 20, 0.84) !important;
+}
+
+.VPNavBarTitle .title {
+  font-size: 17px !important;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.VPNavBarMenuLink {
+  font-size: 15px !important;
+  font-weight: 500 !important;
+}
+
+.VPNavBar .content-body {
+  background-color: transparent !important;
+}
+
+.hias-no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.hias-no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+/* 文档详情页舒展大字号阅读体验 */
+.vp-doc {
+  font-size: 16px;
+  line-height: 1.8;
+}
+
+.vp-doc h1 {
+  font-size: 32px;
+  font-weight: 700;
+  letter-spacing: -0.025em;
+}
+
+.vp-doc h2 {
+  font-size: 24px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  border-top-color: var(--hias-border);
+}
+
+.vp-doc h3 {
+  font-size: 19px;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  margin-top: 32px;
+  padding-top: 18px;
+  border-top: 1px solid var(--hias-border);
+}
+
+.vp-doc h3:first-of-type {
+  border-top: none;
+  padding-top: 0;
+}
+
+.vp-doc p,
+.vp-doc li {
+  font-size: 16px;
+  line-height: 1.8;
+}
+
+/* 通用胶囊按钮（大字号、触感舒展） */
+.hias-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  font-weight: 600;
+  font-size: 15px;
+  line-height: 1;
+  padding: 13px 22px;
+  border-radius: var(--hias-radius-pill);
+  border: 1px solid transparent;
+  cursor: pointer;
+  text-decoration: none !important;
+  transition: background-color 0.16s ease, border-color 0.16s ease,
+    color 0.16s ease, box-shadow 0.16s ease, transform 0.16s ease;
+  white-space: nowrap;
+}
+
+.hias-btn-primary {
+  background: var(--hias-accent-bg);
+  color: var(--hias-accent-fg) !important;
+  box-shadow: 0 4px 14px rgba(37, 99, 235, 0.22);
+}
+
+.hias-btn-primary:hover {
+  background: var(--hias-accent-bg-hover);
+  box-shadow: 0 6px 18px rgba(37, 99, 235, 0.28);
+}
+
+.hias-btn-secondary {
+  background: var(--hias-bg-card);
+  color: var(--hias-text-1) !important;
+  border-color: var(--hias-border-strong);
+}
+
+.hias-btn-secondary:hover {
+  background: var(--hias-bg-surface);
+  border-color: var(--vp-c-brand-1);
+  color: var(--vp-c-brand-1) !important;
+}
+
+.hias-btn:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+  box-shadow: none;
+}
+
+.hias-md-emoji {
+  display: inline-block !important;
+  width: 22px;
+  height: 22px;
+  line-height: 1;
+  vertical-align: -0.22em;
+  margin: 0 2px;
+  object-fit: contain;
+}
+
+.vp-doc u {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.vp-doc h4 {
+  font-size: 17.5px;
+  font-weight: 700;
+  margin-top: 18px;
+}
+
+.vp-doc h5 {
+  font-size: 16px;
+  font-weight: 700;
+  margin-top: 14px;
+}
+
+.vp-doc h6 {
+  font-size: 14.5px;
+  font-weight: 600;
+  margin-top: 12px;
+}
