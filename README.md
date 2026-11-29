@@ -74,7 +74,7 @@
 | 数据与搜索 | VitePress Data Loaders、内置本地搜索 | `courses.data.ts` 和 `life.data.ts` 在构建时解析课程 frontmatter，自动聚合四维评分与成绩分布；`config.mts` 自动扫描目录生成侧边栏，并屏蔽按教师姓名和首字母检索。 |
 | 前端交互 | 浏览器端状态存储与导出模块 | 模拟周课表和冲突检测通过 `localStorage` 保存在本机，支持导出 PNG、ICS、CSV 和 TXT；`content-moderation.ts` 在前端做脏话、隐私和违规词校验。 |
 | 托管与部署 | GitHub Pages、GitHub Actions | 在仓库的 Settings → Pages 将发布源设为 GitHub Actions。此后推送到 `main` 时，[`.github/workflows/deploy.yml`](./.github/workflows/deploy.yml) 会自动构建并部署。 |
-| 可选云端扩展 | Cloudflare Workers、Cloudflare KV | 仓库内置两个无第三方依赖的 Worker 脚本：[`review-submit-worker.js`](./workers/review-submit-worker.js) 负责匿名创建 Issue 和实时贡献榜，[`comments-worker.js`](./workers/comments-worker.js) 负责全院共享评论、点赞与表情表态。两者均含 IP 限流，并支持按需开启 Turnstile 和 OpenAI Moderation，部署步骤见 [后期功能扩展指南](./docs/guide/extend.md)。 |
+| 可选云端扩展 | Cloudflare Workers、Cloudflare KV | 仓库内置两个无第三方依赖的 Worker 脚本：[`review-submit-worker.js`](./workers/review-submit-worker.js) 负责匿名创建 Issue 和实时贡献榜，[`comments-worker.js`](./workers/comments-worker.js) 负责全院共享评论、点赞与表情表态。两者均含 IP 限流，并支持按需开启 Turnstile 和 OpenAI Moderation。 |
 
 ## 三、如何协作贡献
 
@@ -99,7 +99,7 @@ HIAS-101/
 ├── docs/
 │   ├── courses/                # 10 个开课单位目录（126 门课程 Markdown）
 │   ├── life/                   # 办事指南 Markdown 目录
-│   ├── guide/                  # 投稿指南、评价/办事模板、扩展指南
+│   ├── guide/                  # 投稿指南、评价/办事模板
 │   ├── public/emojis/          # 自定义矢量表情资源（如 croc.svg）
 │   └── .vitepress/
 │       ├── config.mts          # 站点配置、侧边栏自动生成与脱敏搜索
@@ -114,7 +114,7 @@ HIAS-101/
 
 - **补充课程评价**：编辑 `docs/courses/<开课单位>/<课程名>.md`，在 `## 同学评价` 末尾按 [标准课程评价模板](./docs/guide/template.md) 顺延序号追加。构建时会自动重算评分、成绩区间和标签。
 - **新增或修订办事指南**：在 `docs/life/` 下参考 [办事指南模板](./docs/guide/life-template.md) 新建或修改 `.md` 文件，侧边栏和办事广场会自动收录。
-- **功能开发与配置修改**：调整学院、标签、表情或接入云端 Worker 时，统一修改 [`docs/.vitepress/data/site-config.ts`](./docs/.vitepress/data/site-config.ts)（说明见 [扩展指南](./docs/guide/extend.md)）。提交 PR 前请先运行 `npm run docs:build` 确认没有构建错误，并保留“不索引教师姓名和首字母”的搜索过滤逻辑。
+- **功能开发与配置修改**：调整学院、标签、表情或接入云端 Worker 时，统一修改 [`docs/.vitepress/data/site-config.ts`](./docs/.vitepress/data/site-config.ts)。提交 PR 前请先运行 `npm run docs:build` 确认没有构建错误，并保留“不索引教师姓名和首字母”的搜索过滤逻辑。
 
 ### 4. 社区公约与免责声明
 
