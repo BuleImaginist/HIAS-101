@@ -346,17 +346,15 @@ export default defineConfig({
       provider: 'local',
       options: {
         _render(src, env, md) {
-          const sanitized = src
-            .replace(
-              /^(\s*-\s*\*\*(?:常见授课教师|授课教师(?:（首字母）|\(首字母\))?)\*\*[：:]).*$/gm,
-              '$1',
-            )
-            .replace(
-              /^(###\s+评价\s*\d+\s*[（(][^｜|）)]+)[｜|][^）)]+([）)])/gm,
-              '$1$2',
-            )
-            .replace(/^teachers:\s*\n(?:\s*-\s*.*\n)*/gm, '')
-          return md.render(sanitized, env)
+          const html = md.render(src, env)
+          const fm = env.frontmatter || {}
+          if (fm.search === false) return ''
+          if (!env.relativePath.startsWith('courses/') || /\/(?:index|readme)\.md$/i.test(env.relativePath) || fm.isCourse === false) return html
+
+          // 课程页仅索引目录字段。摘要、教师字段和自由评价仍可在正文阅读。
+          const title = String(fm.title || env.relativePath.split('/').pop()?.replace(/\.md$/, '') || '')
+          const fields = [fm.college, fm.courseType, fm.level, fm.term, fm.credits, fm.teachMode, fm.examMode, ...(Array.isArray(fm.institutes) ? fm.institutes : [])]
+          return md.render('# ' + title + '\n\n' + fields.filter(Boolean).join(' '), env)
         },
         translations: {
           button: {

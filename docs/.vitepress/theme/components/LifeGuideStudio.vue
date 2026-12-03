@@ -28,9 +28,10 @@ const form = reactive<LifeGuideSubmissionPayload>({
   details: '',
   nickname: '',
   targetRepoPath: '',
+  verifiedMonth: '',
 })
 
-const agreed = ref(true)
+const agreed = ref(false)
 const showPreview = ref(false)
 const previewTab = ref<'rendered' | 'plain' | 'markdown'>('rendered')
 const copyStatus = ref('')
@@ -71,11 +72,17 @@ const moderationResult = computed(() =>
   ]),
 )
 
+function currentMonth() {
+  const now = new Date()
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`
+}
+
 const validationError = computed(() => {
   if (!moderationResult.value.ok) {
     return moderationResult.value.message || '内容未通过安全审核'
   }
   if (!form.title.trim()) return '请填写办事主题'
+  if (form.verifiedMonth && (!/^\d{4}-(0[1-9]|1[0-2])$/.test(form.verifiedMonth) || form.verifiedMonth > currentMonth())) return '实测月份须为本月或更早的月份。'
   if (form.details.trim().length < 8) return '请在详细说明中至少填写 8 个字'
   if (!agreed.value) return '请勾选底部的社区公约确认'
   return ''
@@ -141,6 +148,9 @@ function clearDraft() {
   form.title = ''
   form.logistics = ''
   form.details = ''
+  form.verifiedMonth = ''
+  form.nickname = ''
+  agreed.value = false
   form.targetRepoPath = ''
   copyStatus.value = '已清空草稿'
   window.setTimeout(() => {
@@ -285,13 +295,18 @@ watch(
           />
         </div>
 
+        <div class="field-group mt-18">
+          <label class="field-label" for="guide-verified">亲自办理或核实的月份（选填）</label>
+          <input id="guide-verified" v-model="form.verifiedMonth" type="month" :max="currentMonth()" class="field-input" />
+        </div>
+
         <div class="bottom-meta-row mt-18">
           <input
             v-model="form.nickname"
             type="text"
             :maxlength="FIELD_LIMITS.nickname"
             class="field-input nick-input"
-            placeholder="署名昵称（选填，留空匿名）"
+            placeholder="站点署名（选填）"
             aria-label="署名昵称"
           />
           <label class="agree-row">
@@ -318,6 +333,7 @@ watch(
         </div>
 
         <p class="no-github-tip">
+          邮件收件人可见发件地址，公开 Issue 和 PR 会显示 GitHub 账号。<br />
           <strong>无 GitHub 账号（推荐）</strong>：直接点击「邮件投稿」发送至
           <code>{{ submissionEmail }}</code>。
           <template v-if="hasSurvey">

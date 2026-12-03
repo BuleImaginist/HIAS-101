@@ -1,14 +1,15 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, defineAsyncComponent } from 'vue'
 import DefaultTheme from 'vitepress/theme'
 import { useRoute, useData } from 'vitepress'
-import CourseDetailBanner from './components/CourseDetailBanner.vue'
-import CourseReviewThreads from './components/CourseReviewThreads.vue'
-import LifeGuideBanner from './components/LifeGuideBanner.vue'
-import ReviewCommentBox from './components/ReviewCommentBox.vue'
-import CommentSlot from './components/CommentSlot.vue'
 import CommunityRulesModal from './components/CommunityRulesModal.vue'
-import SchedulePlannerDrawer from './components/SchedulePlannerDrawer.vue'
+
+const CourseDetailBanner = defineAsyncComponent(() => import('./components/CourseDetailBanner.vue'))
+const CourseReviewThreads = defineAsyncComponent(() => import('./components/CourseReviewThreads.vue'))
+const LifeGuideBanner = defineAsyncComponent(() => import('./components/LifeGuideBanner.vue'))
+const ReviewCommentBox = defineAsyncComponent(() => import('./components/ReviewCommentBox.vue'))
+const CommentSlot = defineAsyncComponent(() => import('./components/CommentSlot.vue'))
+const SchedulePlannerDrawer = defineAsyncComponent(() => import('./components/SchedulePlannerDrawer.vue'))
 
 const { Layout } = DefaultTheme
 const route = useRoute()

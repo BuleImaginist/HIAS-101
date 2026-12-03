@@ -4,6 +4,8 @@ import { useData, useRoute, withBase } from 'vitepress'
 import { data as allGuides } from '../../data/life.data'
 import { buildRepoFileEditUrl } from '../../data/submit-adapters'
 
+import { verificationLabel } from '../../data/guide-verification'
+
 const route = useRoute()
 const { frontmatter } = useData()
 
@@ -70,9 +72,9 @@ const guidedUpdateUrl = computed(() =>
       </div>
     </div>
 
-    <div v-if="logistics || lastVerified" class="fact-card">
+    <div class="fact-card">
       <p v-if="logistics" class="fact-text">{{ logistics }}</p>
-      <span v-if="lastVerified" class="fact-date">更新：{{ lastVerified }}</span>
+      <span class="fact-date">{{ verificationLabel(lastVerified, matchedGuide?.reviewNote || '') }}</span>
     </div>
   </div>
 </template>

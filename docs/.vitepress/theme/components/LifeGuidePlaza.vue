@@ -3,6 +3,8 @@ import { computed, ref } from 'vue'
 import { withBase } from 'vitepress'
 import { data as allGuides } from '../../data/life.data'
 
+import { isVerificationStale, verificationLabel } from '../../data/guide-verification'
+
 const searchQuery = ref('')
 
 const filteredGuides = computed(() => {
@@ -20,14 +22,6 @@ const filteredGuides = computed(() => {
   })
 })
 
-function isStaleVerified(lastVerified: string): boolean {
-  const m = lastVerified.match(/(\d{4})[-/.](\d{1,2})/)
-  if (!m) return false
-  const verifiedDate = new Date(Number(m[1]), Number(m[2]) - 1, 1)
-  const monthsDiff =
-    (Date.now() - verifiedDate.getTime()) / (1000 * 60 * 60 * 24 * 30.4)
-  return monthsDiff >= 12
-}
 </script>
 
 <template>
@@ -69,12 +63,8 @@ function isStaleVerified(lastVerified: string): boolean {
               <a :href="withBase(item.url)" class="card-title-link">
                 <h2 class="card-title">{{ item.title }}</h2>
               </a>
-              <span
-                v-if="item.lastVerified"
-                class="meta-date"
-                :class="{ 'is-stale': isStaleVerified(item.lastVerified) }"
-              >
-                {{ isStaleVerified(item.lastVerified) ? `${item.lastVerified} · 待复核` : item.lastVerified }}
+              <span class="meta-date" :class="{ 'is-stale': isVerificationStale(item.lastVerified, item.reviewNote) }">
+                {{ verificationLabel(item.lastVerified, item.reviewNote) }}
               </span>
             </div>
 
@@ -223,7 +213,7 @@ function isStaleVerified(lastVerified: string): boolean {
 }
 
 .card-head {
-  display: flex;
+  display: grid;
   align-items: flex-start;
   justify-content: space-between;
   gap: 10px;
@@ -249,8 +239,8 @@ function isStaleVerified(lastVerified: string): boolean {
 .meta-date {
   font-size: 12.5px;
   color: var(--hias-text-3);
-  white-space: nowrap;
-  flex-shrink: 0;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
 }
 
 .meta-date.is-stale {

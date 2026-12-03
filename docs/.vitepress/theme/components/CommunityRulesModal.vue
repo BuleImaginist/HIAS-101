@@ -2,11 +2,8 @@
 import { nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRoute, withBase } from 'vitepress'
 
-/**
- * 仅在当前页面会话内存中记录已关闭状态：
- * 每次重新进入或刷新站点都会自动弹出（站内切换页面时不再重复打扰）
- */
-let sessionAcceptedMemory = false
+const SEEN_KEY = 'hias-community-intro-v1'
+let previouslyFocused: HTMLElement | null = null
 
 const route = useRoute()
 const visible = ref(false)
@@ -61,7 +58,7 @@ function setBodyScrollLock(locked: boolean) {
 function goToStep(target: 1 | 2) {
   step.value = target
   nextTick(() => {
-    modalRef.value?.scrollTo({ top: 0, behavior: 'smooth' })
+    modalRef.value?.scrollTo({ top: 0, behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
     if (target === 1) {
       nextBtnRef.value?.focus()
     } else {
@@ -70,16 +67,35 @@ function goToStep(target: 1 | 2) {
   })
 }
 
-function acceptAndEnter() {
-  sessionAcceptedMemory = true
+function closeIntro() {
+  try { sessionStorage.setItem(SEEN_KEY, '1') } catch { /* 私密浏览仍可关闭 */ }
   visible.value = false
   setBodyScrollLock(false)
+  nextTick(() => {
+    if (previouslyFocused && previouslyFocused !== document.body && previouslyFocused.isConnected) {
+      previouslyFocused.focus()
+      return
+    }
+    const target = document.querySelector<HTMLElement>('main h1, .vp-doc h1, .VPContent')
+    target?.setAttribute('tabindex', '-1')
+    target?.focus({ preventScroll: true })
+  })
 }
 
 function handleKeydown(e: KeyboardEvent) {
   if (!visible.value) return
   if (e.key === 'Escape') {
-    acceptAndEnter()
+    e.preventDefault()
+    closeIntro()
+    return
+  }
+  if (e.key !== 'Tab' || !modalRef.value) return
+  const focusable = modalRef.value.querySelectorAll<HTMLElement>('button:not([disabled]), a[href]')
+  const first = focusable[0], last = focusable[focusable.length - 1]
+  const outside = !modalRef.value.contains(document.activeElement)
+  if (outside || (e.shiftKey ? document.activeElement === first : document.activeElement === last)) {
+    e.preventDefault()
+    ;(e.shiftKey ? last : first)?.focus()
   }
 }
 
@@ -91,7 +107,8 @@ onMounted(() => {
   if (path.endsWith('/rules') || path.endsWith('/rules.html')) {
     return
   }
-  if (sessionAcceptedMemory) return
+  try { if (sessionStorage.getItem(SEEN_KEY)) return } catch { /* 使用当前页面会话 */ }
+  previouslyFocused = document.activeElement instanceof HTMLElement ? document.activeElement : null
 
   step.value = 1
   visible.value = true
@@ -157,6 +174,7 @@ onBeforeUnmount(() => {
           </div>
 
           <div class="rules-actions">
+            <button type="button" class="rules-detail-link" @click="closeIntro">跳过，进入网站</button>
             <button
               ref="nextBtnRef"
               type="button"
@@ -197,7 +215,7 @@ onBeforeUnmount(() => {
                 ref="confirmBtnRef"
                 type="button"
                 class="hias-btn hias-btn-primary rules-confirm-btn"
-                @click="acceptAndEnter"
+                @click="closeIntro"
               >
                 我已阅读并遵守社区公约，进入网站
               </button>
@@ -205,7 +223,7 @@ onBeforeUnmount(() => {
             <a
               :href="withBase('/rules')"
               class="rules-detail-link"
-              @click="acceptAndEnter"
+              @click="closeIntro"
             >
               查看完整社区公约
             </a>
@@ -457,5 +475,9 @@ onBeforeUnmount(() => {
     width: 100%;
     padding: 11px 16px;
   }
+}
+@media (prefers-reduced-motion: reduce) {
+  .rules-modal { animation: none; }
+  .step-dot { transition: none; }
 }
 </style>

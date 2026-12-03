@@ -67,7 +67,6 @@ onMounted(async () => {
   if (typeof window !== 'undefined') {
     window.addEventListener('hias-route-changed', syncFromUrl)
     window.addEventListener('popstate', syncFromUrl)
-    window.addEventListener('hias-local-preview-changed', syncFromUrl)
   }
 })
 
@@ -75,7 +74,6 @@ onBeforeUnmount(() => {
   if (typeof window !== 'undefined') {
     window.removeEventListener('hias-route-changed', syncFromUrl)
     window.removeEventListener('popstate', syncFromUrl)
-    window.removeEventListener('hias-local-preview-changed', syncFromUrl)
   }
 })
 </script>
@@ -125,9 +123,6 @@ onBeforeUnmount(() => {
                 <span class="badge-college">{{ rev.collegeShort || rev.college }}</span>
                 <span v-if="rev.term" class="badge-muted">{{ rev.term }}</span>
                 <span v-if="rev.teacher" class="badge-muted">{{ rev.teacher }}</span>
-                <span v-if="rev.isLocalPreview" class="badge-preview">
-                  本机预览 · 尚未正式投稿
-                </span>
               </div>
 
               <div v-if="rev.scores" class="rev-score-pill">
@@ -380,15 +375,6 @@ onBeforeUnmount(() => {
   border-radius: var(--hias-radius-pill);
   background: var(--hias-bg-surface);
   color: var(--hias-text-2);
-}
-
-.badge-preview {
-  font-size: 12px;
-  font-weight: 600;
-  padding: 3px 10px;
-  border-radius: var(--hias-radius-pill);
-  background: var(--hias-star-bg);
-  color: var(--hias-star);
 }
 
 .rev-score-pill {

@@ -1,9 +1,8 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useData, useRoute, withBase } from 'vitepress'
 import { data as allCourses } from '../../data/courses.data'
 import { SITE_CONFIG, getCollegeShortName } from '../../data/site-config'
-import { getMergedCourseMetrics } from '../../data/review-leaderboard-store'
 import {
   SCHEDULE_CHANGED_EVENT,
   isCoursePlanned,
@@ -11,7 +10,6 @@ import {
   togglePlannedCourse,
   type PlannedCourseEntry,
 } from '../../data/schedule-store'
-import type { CourseScores } from '../../data/schema'
 
 const route = useRoute()
 const { frontmatter } = useData()
@@ -32,50 +30,25 @@ const matchedCourse = computed(() => {
   )
 })
 
-const isHydrated = ref(false)
-const mergedScores = ref<CourseScores | null>(null)
-const mergedReviewCount = ref(0)
-const mergedGradeDist = ref<Record<string, number>>({})
-const mergedTags = ref<string[]>([])
 const plannedList = ref<PlannedCourseEntry[]>([])
-
-function syncMerged() {
-  if (!matchedCourse.value) {
-    mergedScores.value = null
-    mergedReviewCount.value = 0
-    mergedGradeDist.value = {}
-    mergedTags.value = []
-    return
-  }
-  const merged = getMergedCourseMetrics(matchedCourse.value)
-  mergedScores.value = merged.scores
-  mergedReviewCount.value = merged.reviewCount
-  mergedGradeDist.value = merged.gradeDistribution
-  mergedTags.value = merged.tags
-}
 
 function syncPlanned() {
   plannedList.value = loadPlannedCourses()
 }
 
 onMounted(() => {
-  isHydrated.value = true
-  syncMerged()
   syncPlanned()
   if (typeof window !== 'undefined') {
-    window.addEventListener('hias-local-preview-changed', syncMerged)
     window.addEventListener(SCHEDULE_CHANGED_EVENT, syncPlanned)
   }
 })
 
 onBeforeUnmount(() => {
   if (typeof window !== 'undefined') {
-    window.removeEventListener('hias-local-preview-changed', syncMerged)
     window.removeEventListener(SCHEDULE_CHANGED_EVENT, syncPlanned)
   }
 })
 
-watch(() => route.path, syncMerged)
 
 const courseTitle = computed(
   () => matchedCourse.value?.title || String(frontmatter.value.title || ''),
@@ -121,7 +94,7 @@ const enrollHeatPercent = computed(() => {
 })
 
 const inMockSchedule = computed(() =>
-  matchedCourse.value ? isCoursePlanned(plannedList.value, matchedCourse.value.title) : false,
+  matchedCourse.value ? isCoursePlanned(plannedList.value, matchedCourse.value.url) : false,
 )
 
 function handleToggleSchedule() {
@@ -130,22 +103,10 @@ function handleToggleSchedule() {
   plannedList.value = res.list
 }
 
-const scores = computed(
-  () => mergedScores.value || matchedCourse.value?.scores || null,
-)
-const tags = computed(() =>
-  mergedTags.value.length > 0 ? mergedTags.value : matchedCourse.value?.tags || [],
-)
-const reviewCount = computed(() =>
-  Math.max(mergedReviewCount.value, matchedCourse.value?.reviewCount ?? 0),
-)
-
-// SSR 安全回退：未挂载时直接读取构建期 gradeDistribution，消除水合后高度跳变（CLS）
-const effectiveGradeDist = computed(() =>
-  isHydrated.value
-    ? mergedGradeDist.value
-    : matchedCourse.value?.gradeDistribution || {},
-)
+const scores = computed(() => matchedCourse.value?.scores || null)
+const tags = computed(() => matchedCourse.value?.tags || [])
+const reviewCount = computed(() => matchedCourse.value?.reviewCount ?? 0)
+const effectiveGradeDist = computed(() => matchedCourse.value?.gradeDistribution || {})
 
 const gradeBars = computed(() => {
   const dist = effectiveGradeDist.value
@@ -313,7 +274,7 @@ function tagTone(tag: string): string {
           <span v-if="collegeShort" class="meta-pill is-brand">{{ collegeShort }}</span>
           <span v-if="courseType" class="meta-pill">{{ courseType }}</span>
           <span v-if="level" class="meta-pill">{{ level }}</span>
-          <span class="meta-pill">2026 秋</span>
+          <span class="meta-pill">{{ matchedCourse?.term }}</span>
         </div>
 
         <div v-if="creditNum > 0 || hoursNum > 0" class="ring-row">
@@ -404,7 +365,8 @@ function tagTone(tag: string): string {
 
         <!-- 26秋上课时间与教室速览 -->
         <div v-if="schedules.length > 0" class="schedule-box">
-          <div class="schedule-box-title">26 秋上课时间与教室</div>
+          <div class="schedule-box-title">{{ matchedCourse?.term }} 上课时间与教室</div>
+          <small>来源为{{ matchedCourse?.term }}各开课单位课表，临时调课请查教务通知。</small>
           <div class="schedule-rows">
             <div v-for="cls in schedules" :key="cls.code || cls.className" class="schedule-row">
               <span v-if="schedules.length > 1" class="cls-badge">

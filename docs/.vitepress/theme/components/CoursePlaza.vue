@@ -4,9 +4,7 @@ import { withBase } from 'vitepress'
 import { data as allCourses } from '../../data/courses.data'
 import { SITE_CONFIG } from '../../data/site-config'
 import {
-  getMergedCourseMetrics,
   loadCommunityOverviewStats,
-  type CommunityOverviewStats,
 } from '../../data/review-leaderboard-store'
 import {
   SCHEDULE_CHANGED_EVENT,
@@ -29,7 +27,7 @@ type SortKey =
   | 'title_asc'
 
 const LEVEL_OPTIONS = ['全部', '硕博通用课程', '硕士课程'] as const
-const EXAM_OPTIONS = ['全部', '课堂开卷', '闭卷笔试', '文献综述', '读书报告'] as const
+const EXAM_OPTIONS = ['全部', ...new Set(allCourses.map((course) => course.examMode).filter(Boolean))]
 
 const PAGE_SIZE = 24
 const FILTER_SESSION_KEY = 'hias-plaza-filter-state-v2'
@@ -46,12 +44,11 @@ const showAdvancedFilters = ref(false)
 const isHydrated = ref(false)
 const plannedList = ref<PlannedCourseEntry[]>([])
 
-const stats = ref<CommunityOverviewStats>({
-  courseCount: allCourses.length,
-  reviewCount: allCourses.reduce((sum, c) => sum + c.reviewCount, 0),
-  userCount: new Set(allCourses.flatMap((c) => c.reviewAuthors)).size,
-})
+const stats = loadCommunityOverviewStats()
 
+const searchableTags = new Set<string>(
+  SITE_CONFIG.tagCategories.flatMap((category) => category.subGroups.flatMap((group) => group.tags)),
+)
 const cautionSet = new Set<string>(SITE_CONFIG.cautionTags)
 const positiveSet = new Set<string>(SITE_CONFIG.positiveTags)
 
@@ -89,7 +86,7 @@ function restoreFilters() {
     if (typeof saved.selectedExam === 'string') selectedExam.value = saved.selectedExam
     if (typeof saved.onlyReviewed === 'boolean') onlyReviewed.value = saved.onlyReviewed
     if (Array.isArray(saved.selectedTags)) {
-      selectedTags.value = saved.selectedTags.filter((x: unknown) => typeof x === 'string')
+      selectedTags.value = saved.selectedTags.filter((x: unknown) => typeof x === 'string' && availableTags.value.includes(x))
     }
     if (typeof saved.sortBy === 'string') sortBy.value = saved.sortBy as SortKey
     if (typeof saved.visibleLimit === 'number' && saved.visibleLimit >= PAGE_SIZE) {
@@ -111,13 +108,9 @@ const collegeCounts = computed(() => {
 const availableTags = computed(() => {
   const fromCourses = new Set<string>()
   for (const c of allCourses) {
-    for (const tag of c.tags) fromCourses.add(tag)
+    for (const tag of c.tags) if (searchableTags.has(tag)) fromCourses.add(tag)
   }
-  const merged: string[] = [...SITE_CONFIG.featuredTags]
-  for (const tag of fromCourses) {
-    if (!merged.includes(tag)) merged.push(tag)
-  }
-  return merged
+  return [...fromCourses]
 })
 
 const advancedFilterCount = computed(() => {
@@ -179,22 +172,8 @@ const hasActiveFilter = computed(
     sortBy.value !== 'default',
 )
 
-const enrichedCourses = computed<CourseItem[]>(() => {
-  if (!isHydrated.value) return allCourses
-  return allCourses.map((course) => {
-    const merged = getMergedCourseMetrics(course)
-    return {
-      ...course,
-      scores: merged.scores,
-      reviewCount: merged.reviewCount,
-      gradeDistribution: merged.gradeDistribution,
-      tags: merged.tags,
-    }
-  })
-})
-
 const recentReviewedCourses = computed(() =>
-  enrichedCourses.value
+  allCourses
     .filter((c) => c.reviewCount > 0)
     .sort((a, b) => {
       if (b.updatedAt !== a.updatedAt) {
@@ -231,7 +210,7 @@ function handleTogglePlan(event: MouseEvent, course: CourseItem) {
 const filteredCourses = computed<CourseItem[]>(() => {
   const q = searchQuery.value.trim().toLowerCase()
 
-  const list = enrichedCourses.value.filter((course) => {
+  const list = allCourses.filter((course) => {
     if (selectedCollege.value !== '全部' && course.college !== selectedCollege.value) {
       return false
     }
@@ -254,8 +233,7 @@ const filteredCourses = computed<CourseItem[]>(() => {
         course.level,
         course.examMode,
         course.institutes.join(' '),
-        course.tags.join(' '),
-        course.summary,
+        course.tags.filter((tag) => searchableTags.has(tag)).join(' '),
       ]
         .join(' ')
         .toLowerCase()
@@ -326,11 +304,10 @@ function syncPlanned() {
   plannedList.value = loadPlannedCourses()
 }
 
-onMounted(async () => {
+onMounted(() => {
   restoreFilters()
   syncPlanned()
   isHydrated.value = true
-  stats.value = await loadCommunityOverviewStats()
   if (typeof window !== 'undefined') {
     window.addEventListener(SCHEDULE_CHANGED_EVENT, syncPlanned)
   }
@@ -355,7 +332,7 @@ onBeforeUnmount(() => {
             <span>·</span>
             <a :href="withBase('/leaderboard')">{{ stats.reviewCount }} 条评价</a>
             <span>·</span>
-            <a :href="withBase('/leaderboard?tab=users')">{{ stats.userCount }} 位同学</a>
+            <a :href="withBase('/leaderboard?tab=users')">{{ stats.userCount }} 位署名贡献者</a>
           </p>
         </div>
 
@@ -596,10 +573,10 @@ onBeforeUnmount(() => {
               v-if="course.schedules.length > 0"
               type="button"
               class="plan-mini-btn"
-              :class="{ 'is-planned': isCoursePlanned(plannedList, course.title) }"
+              :class="{ 'is-planned': isCoursePlanned(plannedList, course.url) }"
               @click="handleTogglePlan($event, course)"
             >
-              {{ isCoursePlanned(plannedList, course.title) ? '✓ 已排课' : '+ 课表' }}
+              {{ isCoursePlanned(plannedList, course.url) ? '✓ 已排课' : '+ 课表' }}
             </button>
           </div>
         </a>

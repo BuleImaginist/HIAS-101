@@ -22,7 +22,6 @@ const userBoard = ref<ReviewLeaderboardData>({
   entries: [],
   totalOptInReviews: 0,
   totalContributors: 0,
-  hasCloudSync: false,
 })
 
 const courseEntries = ref<CourseLeaderboardEntry[]>([])
@@ -97,7 +96,6 @@ onMounted(() => {
   if (typeof window !== 'undefined') {
     window.addEventListener('hias-route-changed', syncTabFromUrl)
     window.addEventListener('popstate', syncTabFromUrl)
-    window.addEventListener('hias-local-preview-changed', refreshAll)
   }
 })
 
@@ -105,7 +103,6 @@ onBeforeUnmount(() => {
   if (typeof window !== 'undefined') {
     window.removeEventListener('hias-route-changed', syncTabFromUrl)
     window.removeEventListener('popstate', syncTabFromUrl)
-    window.removeEventListener('hias-local-preview-changed', refreshAll)
   }
 })
 </script>
@@ -207,7 +204,7 @@ onBeforeUnmount(() => {
                 <span v-if="item.course.teachers.length > 0">
                   {{ item.course.teachers.join(' · ') }}{{ item.course.hasTeamTeachers ? ' 等' : '' }}
                 </span>
-                <span>{{ item.effectiveReviewCount }} 条评价</span>
+                <span>{{ item.effectiveReviewCount }} 条评价<span v-if="rankDim !== 'reviews'">，{{ item.course.scoredReviewCount }} 条打分</span></span>
                 <span v-if="rankDim !== 'reviews'" class="bayes-pill">
                   加权分 {{ item.metricValue.toFixed(2) }}
                 </span>

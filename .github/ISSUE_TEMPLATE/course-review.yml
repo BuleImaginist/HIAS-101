@@ -62,7 +62,7 @@ body:
         - 考勤方式：基本不点名 / 随机抽点 2 次
         - 每周投入：除上课外每周约 3–4 小时完成实验和文献阅读
     validations:
-      required: true
+      required: false
 
   - type: textarea
     id: exam_and_grading
@@ -73,7 +73,7 @@ body:
         - 考核怎么准备：平时 40% + 期末大作业 60%，建议提前 3 周定题
         - 给分体验：认真完成作业与实验拿到 90+ 难度不大
     validations:
-      required: true
+      required: false
 
   - type: textarea
     id: takeaways_and_tips
@@ -91,7 +91,7 @@ body:
     id: author_and_leaderboard
     attributes:
       label: 署名与用户评价数排行榜意愿（选填）
-      description: 若希望计入「用户评价数排行榜」并支持点击昵称查看你的全部评价，请填写一个代号昵称（勿填真名/学号）；留空则完全匿名
+      description: 若希望计入「用户评价数排行榜」并支持点击昵称查看你的全部评价，请填写一个代号昵称（勿填真名/学号）。留空则站点不署名，公开 Issue 会显示 GitHub 账号
       placeholder: 例如：参与用户评价数排行榜｜署名：选课课代表（或填：不参与排行榜）
 
   - type: checkboxes

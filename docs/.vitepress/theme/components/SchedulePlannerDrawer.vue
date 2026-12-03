@@ -24,13 +24,16 @@ import {
   type PositionedDaySlot,
 } from '../../data/schedule-export'
 
+import { ACTIVE_TERM, REFERENCE_FIRST_MONDAY, parseFirstMonday } from '../../data/academic-term'
+
+const firstMonday = ref(REFERENCE_FIRST_MONDAY)
 const isOpen = ref(false)
 const exportMenuOpen = ref(false)
 const exportWrapRef = ref<HTMLElement | null>(null)
 const planned = ref<PlannedCourseEntry[]>([])
 const actionHint = ref('')
 
-const courseMap = new Map(allCourses.map((c) => [c.title, c]))
+const courseMap = new Map(allCourses.map((c) => [c.url, c]))
 const PERIODS = Array.from({ length: 13 }, (_, i) => i + 1)
 const DAYS = [1, 2, 3, 4, 5, 6, 7]
 
@@ -90,7 +93,7 @@ onBeforeUnmount(() => {
 const plannedDetails = computed(() =>
   planned.value
     .map((entry) => {
-      const course = courseMap.get(entry.courseTitle)
+      const course = courseMap.get(entry.courseUrl)
       if (!course) return null
       const selectedClass = getSelectedClassSchedule(course, entry.classCode)
       return { entry, course, selectedClass }
@@ -119,8 +122,8 @@ const scheduleAnalysis = computed(() =>
 )
 
 const conflicts = computed(() => scheduleAnalysis.value.conflicts)
-const conflictingTitles = computed(
-  () => scheduleAnalysis.value.conflictingCourseTitles,
+const conflictingUrls = computed(
+  () => scheduleAnalysis.value.conflictingCourseUrls,
 )
 
 function positionedSlotsForDay(day: number): PositionedDaySlot[] {
@@ -146,12 +149,12 @@ function slotStyle(item: PositionedDaySlot): Record<string, string> {
   }
 }
 
-function handleClassChange(courseTitle: string, code: string) {
-  planned.value = updatePlannedCourseClass(courseTitle, code)
+function handleClassChange(courseUrl: string, code: string) {
+  planned.value = updatePlannedCourseClass(courseUrl, code)
 }
 
-function handleRemove(courseTitle: string) {
-  planned.value = removePlannedCourse(courseTitle)
+function handleRemove(courseUrl: string) {
+  planned.value = removePlannedCourse(courseUrl)
 }
 
 function handleClear() {
@@ -173,8 +176,8 @@ function handleExportCsv() {
 
 function handleExportIcs() {
   exportMenuOpen.value = false
-  downloadScheduleIcs(planned.value, allCourses)
-  showHint('已下载日历文件 (.ics)')
+  const ok = downloadScheduleIcs(planned.value, allCourses, firstMonday.value)
+  showHint(ok ? '已下载日历文件 (.ics)' : '没有可导出的课次，请检查所选班次和周次。')
 }
 
 function handleExportTxt() {
@@ -215,7 +218,7 @@ defineExpose({
     type="button"
     class="planner-fab"
     :class="{ 'has-conflict': conflicts.length > 0 }"
-    aria-label="打开我的 26 秋模拟课表"
+    :aria-label="`打开我的 ${ACTIVE_TERM}模拟课表`"
     @click="isOpen = true"
   >
     <span class="fab-icon">📅</span>
@@ -236,13 +239,13 @@ defineExpose({
       class="planner-overlay"
       role="dialog"
       aria-modal="true"
-      aria-label="2026 秋模拟周课表与冲突检测"
+      :aria-label="`${ACTIVE_TERM}模拟周课表与冲突检测`"
       @click.self="isOpen = false"
     >
       <div class="planner-modal">
         <header class="planner-head">
           <div>
-            <h2>2026 秋模拟周课表 & 冲突检测</h2>
+            <h2>{{ ACTIVE_TERM }}模拟周课表 & 冲突检测</h2>
             <p class="planner-sub">
               已选 <strong>{{ plannedDetails.length }}</strong> 门 ·
               合计 <strong>{{ totalCredits.toFixed(1).replace(/\.0$/, '') }}</strong> 学分 /
@@ -297,10 +300,16 @@ defineExpose({
                   <span class="export-item-title">下载表格（Excel / CSV）</span>
                   <span class="export-item-sub">含学分、时间、教室与考核方式</span>
                 </button>
+                <label class="calendar-base">
+                  第一周周一（请按校历核对）
+                  <input v-model="firstMonday" type="date" />
+                  <span v-if="!parseFirstMonday(firstMonday)">请选择星期一</span>
+                </label>
                 <button
                   type="button"
                   class="export-item"
                   role="menuitem"
+                  :disabled="!parseFirstMonday(firstMonday)"
                   @click="handleExportIcs"
                 >
                   <span class="export-item-title">下载日历文件（.ics）</span>
@@ -374,9 +383,9 @@ defineExpose({
           <div class="selected-chips-wrap">
             <div
               v-for="item in plannedDetails"
-              :key="item.entry.courseTitle"
+              :key="item.entry.courseUrl"
               class="selected-course-chip"
-              :class="{ 'is-conflict': conflictingTitles.has(item.course.title) }"
+              :class="{ 'is-conflict': conflictingUrls.has(item.course.url) }"
             >
               <a
                 :href="withBase(item.course.url)"
@@ -387,12 +396,13 @@ defineExpose({
               </a>
               <span class="chip-credit">{{ item.course.creditNum }}学分</span>
               <select
-                v-if="item.course.schedules.length > 1"
-                :value="item.selectedClass?.code"
+                v-if="item.course.schedules.length > 1 || (!item.selectedClass && item.course.schedules.length)"
+                :value="item.selectedClass?.code || ''"
                 class="class-picker"
                 aria-label="切换班次"
-                @change="handleClassChange(item.course.title, ($event.target as HTMLSelectElement).value)"
+                @change="handleClassChange(item.course.url, ($event.target as HTMLSelectElement).value)"
               >
+                <option v-if="!item.selectedClass" value="" disabled>原班次已失效，请重选</option>
                 <option
                   v-for="cls in item.course.schedules"
                   :key="cls.code"
@@ -405,7 +415,7 @@ defineExpose({
                 type="button"
                 class="chip-remove"
                 aria-label="移出模拟课表"
-                @click="handleRemove(item.course.title)"
+                @click="handleRemove(item.course.url)"
               >
                 ×
               </button>
@@ -435,7 +445,7 @@ defineExpose({
                   :key="`${item.slot.courseTitle}-${item.slot.startPeriod}-${idx}`"
                   :href="withBase(item.slot.courseUrl)"
                   class="tt-slot-card"
-                  :class="{ 'is-conflict': conflictingTitles.has(item.slot.courseTitle) }"
+                  :class="{ 'is-conflict': conflictingUrls.has(item.slot.courseUrl) }"
                   :style="slotStyle(item)"
                   :title="`${item.slot.courseTitle}｜${item.slot.weeksRaw} ${DAY_LABELS[item.slot.day]}(${item.slot.startPeriod}-${item.slot.endPeriod})｜${item.slot.room}`"
                   @click="isOpen = false"
@@ -456,6 +466,9 @@ defineExpose({
 </template>
 
 <style scoped>
+.calendar-base { display: grid; gap: 4px; padding: 8px 12px; font-size: 13px; }
+.calendar-base input { color: var(--vp-c-text-1); color-scheme: light dark; }
+
 .planner-fab {
   position: fixed;
   right: 22px;

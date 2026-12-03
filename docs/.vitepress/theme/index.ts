@@ -1,26 +1,20 @@
+import { defineAsyncComponent } from 'vue'
 import DefaultTheme from 'vitepress/theme'
 import type { Theme } from 'vitepress'
 import Layout from './Layout.vue'
-import HomeLanding from './components/HomeLanding.vue'
-import CoursePlaza from './components/CoursePlaza.vue'
-import ReviewStudio from './components/ReviewStudio.vue'
-import ReviewLeaderboard from './components/ReviewLeaderboard.vue'
-import LifeGuidePlaza from './components/LifeGuidePlaza.vue'
-import LifeGuideStudio from './components/LifeGuideStudio.vue'
-import UserProfileView from './components/UserProfileView.vue'
 import './style.css'
 
 export default {
   extends: DefaultTheme,
   Layout,
   enhanceApp({ app, router }) {
-    app.component('HomeLanding', HomeLanding)
-    app.component('CoursePlaza', CoursePlaza)
-    app.component('ReviewStudio', ReviewStudio)
-    app.component('ReviewLeaderboard', ReviewLeaderboard)
-    app.component('LifeGuidePlaza', LifeGuidePlaza)
-    app.component('LifeGuideStudio', LifeGuideStudio)
-    app.component('UserProfileView', UserProfileView)
+    app.component('HomeLanding', defineAsyncComponent(() => import('./components/HomeLanding.vue')))
+    app.component('CoursePlaza', defineAsyncComponent(() => import('./components/CoursePlaza.vue')))
+    app.component('ReviewStudio', defineAsyncComponent(() => import('./components/ReviewStudio.vue')))
+    app.component('ReviewLeaderboard', defineAsyncComponent(() => import('./components/ReviewLeaderboard.vue')))
+    app.component('LifeGuidePlaza', defineAsyncComponent(() => import('./components/LifeGuidePlaza.vue')))
+    app.component('LifeGuideStudio', defineAsyncComponent(() => import('./components/LifeGuideStudio.vue')))
+    app.component('UserProfileView', defineAsyncComponent(() => import('./components/UserProfileView.vue')))
 
     if (typeof window !== 'undefined') {
       const prevAfterRouteChange = router.onAfterRouteChange

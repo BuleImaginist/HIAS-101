@@ -80,7 +80,7 @@
 
 ### 1. 本地开发
 
-需要 Node.js >= 20 和 npm >= 10。
+本地和合并前检查使用 Node.js 22 和 npm 10。`npm run docs:check` 核对排课正文与投稿格式，`npm run docs:build` 生成站点。
 
 ```bash
 git clone https://github.com/BuleImaginist/HIAS-101.git
@@ -114,7 +114,7 @@ HIAS-101/
 
 - **补充课程评价**：编辑 `docs/courses/<开课单位>/<课程名>.md`，在 `## 同学评价` 末尾按 [标准课程评价模板](./docs/guide/template.md) 顺延序号追加。构建时会自动重算评分、成绩区间和标签。
 - **新增或修订办事指南**：在 `docs/life/` 下参考 [办事指南模板](./docs/guide/life-template.md) 新建或修改 `.md` 文件，侧边栏和办事广场会自动收录。
-- **功能开发与配置修改**：调整学院、标签、表情或接入云端 Worker 时，统一修改 [`docs/.vitepress/data/site-config.ts`](./docs/.vitepress/data/site-config.ts)。提交 PR 前请先运行 `npm run docs:build` 确认没有构建错误，并保留“不索引教师姓名和首字母”的搜索过滤逻辑。
+- **功能开发与配置修改**：调整学院、标签、表情或接入云端 Worker 时，统一修改 [`docs/.vitepress/data/site-config.ts`](./docs/.vitepress/data/site-config.ts)。提交 PR 前请先运行 `npm run docs:check` 和 `npm run docs:build` 确认没有校验或构建错误，并保留“不索引教师姓名和首字母”的搜索过滤逻辑。
 
 ### 4. 社区公约与免责声明
 

@@ -63,6 +63,7 @@ export default createContentLoader('life/**/*.md', {
         repoPath,
         title: String(page.frontmatter?.title || extractH1(src) || cleanFileName),
         logistics,
+        reviewNote: String(page.frontmatter?.reviewNote || ''),
         lastVerified: String(page.frontmatter?.lastVerified || ''),
         summary: String(page.frontmatter?.summary || ''),
         contributors,

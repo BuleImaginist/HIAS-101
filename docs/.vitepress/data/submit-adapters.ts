@@ -59,9 +59,9 @@ function currentYearMonth(): string {
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`
 }
 
-function formatReviewBullet(label: string, content: string, fallback = ''): string {
+function formatReviewBullet(label: string, content: string): string {
   const clean = content.trim()
-  if (!clean) return fallback ? `- **${label}**：${fallback}` : ''
+  if (!clean) return ''
   if (clean.includes('\n') || /^(?:#{1,6}\s|\d+\.\s|[-•]\s)/.test(clean)) {
     const indented = clean
       .split('\n')
@@ -89,7 +89,7 @@ export function formatPlainReview(payload: ReviewSubmissionPayload): string {
     `【HIAS 生存手册 · 课程经验投稿】${payload.courseTitle}`,
     `开课单位：${payload.college}${payload.courseType ? `｜${payload.courseType}` : ''}${payload.credits ? `｜${payload.credits}` : ''}`,
     `修读信息：${payload.term}｜授课教师（首字母）：${payload.teacher || '未填写'}`,
-    `综合评分：${stars(payload.scores.overall)}（给分 ${payload.scores.grading} / 轻松 ${payload.scores.workload} / 收获 ${payload.scores.gain}）`,
+    payload.scores ? `综合评分：${stars(payload.scores.overall)}（给分 ${payload.scores.grading} / 轻松 ${payload.scores.workload} / 收获 ${payload.scores.gain}）` : '',
     gradeLabel ? `匿名成绩区间：${gradeLabel}` : '',
     payload.tags.length > 0
       ? `课程标签：${payload.tags.map((t) => `#${t}`).join(' ')}`
@@ -112,26 +112,33 @@ export function formatPlainReview(payload: ReviewSubmissionPayload): string {
 /**
  * 生成标准 Markdown 评价片段（供 GitHub 网页直接编辑或 Fork 提 PR 使用）
  */
-export function formatMarkdownReview(payload: ReviewSubmissionPayload): string {
+export function formatMarkdownReview(
+  payload: ReviewSubmissionPayload,
+  reviewId?: string,
+): string {
   const nick = payload.nickname.trim()
+  const scores = payload.scores
   const authorLine =
     payload.includeInLeaderboard && nick && nick !== '匿名同学' && nick !== '匿名'
       ? `- **评价署名**：${nick}`
       : null
 
   return [
-    `### 评价 N（${payload.term}｜${payload.teacher || '授课教师首字母'}）`,
+    `### 评价（${payload.term}${payload.teacher ? `｜${payload.teacher}` : ''}）`,
+    reviewId && /^[a-zA-Z0-9_-]+$/.test(reviewId) ? `<!-- review-id: ${reviewId} -->` : null,
     '',
     authorLine,
     payload.gradeBand ? `- **成绩区间**：${payload.gradeBand}` : null,
-    `- **评分参考**：综合 ${payload.scores.overall}/5｜给分 ${payload.scores.grading}/5｜轻松度 ${payload.scores.workload}/5｜收获 ${payload.scores.gain}/5`,
+    scores
+      ? `- **评分参考**：综合 ${scores.overall}/5｜给分 ${scores.grading}/5｜轻松度 ${scores.workload}/5｜收获 ${scores.gain}/5`
+      : null,
     payload.tags.length > 0
       ? `- **印象标签**：${payload.tags.map((t) => `\`#${t}\``).join(' ')}`
       : null,
-    formatReviewBullet('考勤与平时任务', payload.attendanceAndWorkload, '待补充'),
-    formatReviewBullet('考核与给分体验', payload.examAndGrading, '待补充'),
+    formatReviewBullet('考勤与平时任务', payload.attendanceAndWorkload),
+    formatReviewBullet('考核与给分体验', payload.examAndGrading),
     formatReviewBullet('课程收获与避雷建议', payload.takeawaysAndTips),
-    `- **推荐人群**：${payload.recommendedFor.trim() || '对该领域感兴趣的同学'}`,
+    formatReviewBullet('推荐人群', payload.recommendedFor),
   ]
     .filter((line) => line !== null && line !== '')
     .join('\n')
@@ -226,7 +233,7 @@ export function buildPrefilledGitHubIssueUrl(
   params.set(
     'scores_and_tags',
     [
-      `评分：综合 ${payload.scores.overall}/5｜给分 ${payload.scores.grading}/5｜轻松 ${payload.scores.workload}/5｜收获 ${payload.scores.gain}/5`,
+      payload.scores ? `评分：综合 ${payload.scores.overall}/5｜给分 ${payload.scores.grading}/5｜轻松 ${payload.scores.workload}/5｜收获 ${payload.scores.gain}/5` : '',
       `匿名成绩区间：${gradeLabel}`,
       payload.tags.length > 0
         ? `标签：${payload.tags.map((t) => `#${t}`).join(' ')}`
@@ -235,14 +242,8 @@ export function buildPrefilledGitHubIssueUrl(
       .filter(Boolean)
       .join('\n'),
   )
-  params.set(
-    'attendance_and_workload',
-    payload.attendanceAndWorkload.trim() || '暂无补充',
-  )
-  params.set(
-    'exam_and_grading',
-    payload.examAndGrading.trim() || '暂无补充',
-  )
+  if (payload.attendanceAndWorkload.trim()) params.set('attendance_and_workload', payload.attendanceAndWorkload.trim())
+  if (payload.examAndGrading.trim()) params.set('exam_and_grading', payload.examAndGrading.trim())
   params.set(
     'takeaways_and_tips',
     [
@@ -258,7 +259,7 @@ export function buildPrefilledGitHubIssueUrl(
     'author_and_leaderboard',
     payload.includeInLeaderboard
       ? `参与用户评价数排行榜｜署名：${nick}`
-      : '不参与排行榜（完全匿名）',
+      : '不参与排行榜（文章不署名）',
   )
 
   return `${baseUrl}?${params.toString()}`
@@ -288,6 +289,7 @@ export function formatPlainLifeGuide(
     payload.mode === 'update' ? '补充／纠错' : '新写指南'
   const lines = [
     `【HIAS 办事指南｜${modeLabel}】${payload.title.trim()}`,
+    payload.verifiedMonth ? `实测核验年月：${payload.verifiedMonth}` : '',
     payload.logistics.trim()
       ? `\n[办事地点、时间、材料]\n${payload.logistics.trim()}`
       : '',
@@ -317,6 +319,7 @@ export function formatMarkdownLifeGuide(
     const parts = [
       `### 补充 / 纠错（${dateStamp}${nick ? `｜${nick}` : ''}）`,
       '',
+      payload.verifiedMonth ? `本次补充实测于 ${payload.verifiedMonth}。` : null,
       logistics ? `${logistics}\n` : null,
       details,
     ]
@@ -324,13 +327,12 @@ export function formatMarkdownLifeGuide(
   }
 
   const lines = [
-    `<!-- 建议保存路径：docs/life/${title}.md -->`,
     '---',
-    `title: ${title}`,
-    singleLineLogistics ? `logistics: ${singleLineLogistics}` : null,
-    `lastVerified: ${dateStamp}`,
-    `summary: ${summary}`,
-    nick ? `contributors:\n  - ${nick}` : null,
+    `title: ${JSON.stringify(title)}`,
+    singleLineLogistics ? `logistics: ${JSON.stringify(singleLineLogistics)}` : null,
+    payload.verifiedMonth ? `lastVerified: ${JSON.stringify(payload.verifiedMonth)}` : null,
+    `summary: ${JSON.stringify(summary)}`,
+    nick ? `contributors:\n  - ${JSON.stringify(nick)}` : null,
     '---',
     '',
     `# ${title}`,
@@ -364,6 +366,7 @@ export function buildPrefilledLifeGuideIssueUrl(
     isUpdate ? '补充或纠错已有页面' : '新写一条办事指南',
   )
   params.set('guide_topic', payload.title.trim())
+  if (payload.verifiedMonth) params.set('verified_month', payload.verifiedMonth)
   if (payload.logistics.trim()) {
     params.set('logistics', payload.logistics.trim())
   }

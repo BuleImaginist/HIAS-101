@@ -24,7 +24,8 @@ import FormattedRichText from './FormattedRichText.vue'
 import RichEmojiText from './RichEmojiText.vue'
 import type { CourseScores, GradeBandKey, ReviewSubmissionPayload } from '../../data/schema'
 
-const DRAFT_KEY = 'hias-course-review-draft-v4'
+const LEGACY_DRAFT_KEY = 'hias-course-review-draft-v4'
+const DRAFT_KEY = 'hias-course-review-draft-v5'
 const MAX_TAGS = 8
 
 const guidingQuestions = [
@@ -38,7 +39,13 @@ const filterCollege = ref('全部')
 const courseSearch = ref('')
 const activeTagCatId = ref<string>(SITE_CONFIG.tagCategories[0].id)
 
-const form = reactive<ReviewSubmissionPayload>({
+const emptyScores = (): CourseScores => ({ overall: 0, grading: 0, workload: 0, gain: 0 })
+const reviewId = ref('')
+function newReviewId() {
+  return 'r-' + (globalThis.crypto?.randomUUID?.() || Date.now().toString(36) + '-' + Math.random().toString(36).slice(2))
+}
+
+const form = reactive<Omit<ReviewSubmissionPayload, 'scores'> & { scores: CourseScores }>({
   mode: 'append',
   courseTitle: existingCourses[0]?.title || '',
   college: existingCourses[0]?.college || SITE_CONFIG.colleges[0].name,
@@ -46,25 +53,21 @@ const form = reactive<ReviewSubmissionPayload>({
   credits: existingCourses[0]?.credits || '',
   teacher: existingCourses[0]?.teachers.join('、') || '',
   term: SITE_CONFIG.termPresets[0],
-  scores: {
-    overall: 4,
-    grading: 4,
-    workload: 4,
-    gain: 4,
-  },
+  scores: emptyScores(),
   gradeBand: '',
-  tags: ['给分奶妈'],
+  tags: [],
   attendanceAndWorkload: '',
   examAndGrading: '',
   takeawaysAndTips: '',
   recommendedFor: '',
   nickname: '',
-  includeInLeaderboard: true,
+  includeInLeaderboard: false,
   honeypot: '',
 })
 
 const customTerm = ref('')
-const agreed = ref(true)
+const agreed = ref(false)
+const restoredLegacyDefaults = ref(false)
 const showPreview = ref(false)
 const previewTab = ref<'rendered' | 'plain' | 'markdown'>('rendered')
 const copyStatus = ref('')
@@ -154,11 +157,15 @@ const effectiveTerm = computed(() =>
   form.term === '自定义' ? customTerm.value.trim() || '2026 秋' : form.term,
 )
 
+const selectedScores = computed(() => scoreDimensions.map(({ key }) => form.scores[key]))
+const completeScores = computed(() => selectedScores.value.every((v) => Number.isInteger(v) && v >= 1 && v <= 5))
+
 const normalizedPayload = computed<ReviewSubmissionPayload>(() => ({
   ...form,
   mode: 'append',
   teacher: form.teacher.trim().toUpperCase(),
-  nickname: form.nickname.trim() || '匿名同学',
+  scores: completeScores.value ? { ...form.scores } : null,
+  nickname: form.includeInLeaderboard ? form.nickname.trim() : '',
   term: effectiveTerm.value,
 }))
 
@@ -168,7 +175,7 @@ const moderationResult = computed(() =>
     { label: '考勤与平时任务', value: form.attendanceAndWorkload },
     { label: '考核方式与给分体验', value: form.examAndGrading },
     { label: '推荐人群', value: form.recommendedFor },
-    { label: '上榜署名昵称', value: form.nickname },
+    { label: '上榜署名昵称', value: form.includeInLeaderboard ? form.nickname : '' },
     { label: '授课教师', value: form.teacher },
   ]),
 )
@@ -181,15 +188,16 @@ const validationError = computed(() => {
   if (form.takeawaysAndTips.trim().length < 10) {
     return '请在「课程收获与避雷建议」中至少填写 10 个字'
   }
+  if (!completeScores.value && selectedScores.value.some((v) => v > 0)) return '请补齐四项评分，或点「清除评分」只提交文字。'
   if (form.includeInLeaderboard && !form.nickname.trim()) {
-    return '已勾选参与用户评价数排行榜，请填写一个署名昵称（或取消勾选以完全匿名投稿）'
+    return '已勾选参与用户评价数排行榜，请填写一个署名昵称（或取消勾选以不署名）'
   }
   if (!agreed.value) return '请先勾选底部的社区规定确认'
   return ''
 })
 
 const plainPreview = computed(() => formatPlainReview(normalizedPayload.value))
-const markdownPreview = computed(() => formatMarkdownReview(normalizedPayload.value))
+const markdownPreview = computed(() => formatMarkdownReview(normalizedPayload.value, reviewId.value))
 const reviewMailtoUrl = computed(() =>
   buildReviewMailtoUrl(normalizedPayload.value),
 )
@@ -264,14 +272,14 @@ function insertQuestionPrompt(question: string) {
 
 function handleSaveLocalPreview() {
   if (validationError.value || !selectedCourseObj.value) return
-  saveLocalReviewPreview({
+  const saved = saveLocalReviewPreview({
     courseTitle: selectedCourseObj.value.title,
     courseUrl: selectedCourseObj.value.url,
     college: selectedCourseObj.value.college,
     collegeShort: selectedCourseObj.value.collegeShort,
     term: effectiveTerm.value,
     teacher: form.teacher.trim().toUpperCase(),
-    scores: { ...form.scores },
+    scores: normalizedPayload.value.scores,
     gradeBand: form.gradeBand,
     tags: [...form.tags],
     attendance: form.attendanceAndWorkload,
@@ -281,7 +289,11 @@ function handleSaveLocalPreview() {
     nickname: form.nickname.trim(),
     includeInLeaderboard: form.includeInLeaderboard,
   })
-  previewSaved.value = true
+  previewSaved.value = Boolean(saved)
+  if (!saved) {
+    copyStatus.value = '浏览器未能保存本机预览，可以复制文本卡片备份。'
+    return
+  }
   copyStatus.value =
     `已在本机保存效果预览（仅自己可见），正式公开收录仍请通过上方邮箱（${submissionEmail.value}）/ 腾讯文档问卷 / GitHub Issue / PR 通道提交。`
 }
@@ -318,6 +330,7 @@ async function handleCopyAndOpenSurvey() {
 function clearDraft(resetFields = true) {
   try {
     localStorage.removeItem(DRAFT_KEY)
+    localStorage.removeItem(LEGACY_DRAFT_KEY)
   } catch {
     // ignore
   }
@@ -327,8 +340,13 @@ function clearDraft(resetFields = true) {
     form.takeawaysAndTips = ''
     form.recommendedFor = ''
     form.gradeBand = ''
-    form.tags = ['给分奶妈']
-    form.scores = { overall: 4, grading: 4, workload: 4, gain: 4 }
+    form.tags = []
+    form.scores = emptyScores()
+    form.includeInLeaderboard = false
+    form.nickname = ''
+    agreed.value = false
+    restoredLegacyDefaults.value = false
+    reviewId.value = newReviewId()
     previewSaved.value = false
     copyStatus.value = '已清空草稿'
     window.setTimeout(() => {
@@ -362,12 +380,23 @@ function syncFromUrlQuery() {
 }
 
 onMounted(() => {
+  reviewId.value = newReviewId()
   try {
-    const saved = localStorage.getItem(DRAFT_KEY)
+    const saved = localStorage.getItem(DRAFT_KEY) ?? localStorage.getItem(LEGACY_DRAFT_KEY)
     if (saved) {
       const parsed = JSON.parse(saved)
       if (parsed && typeof parsed === 'object') {
-        Object.assign(form, parsed)
+        const { draftVersion, reviewId: savedId, ...draft } = parsed
+        Object.assign(form, draft)
+        if (draftVersion === 2 && typeof savedId === 'string' && /^r-[a-zA-Z0-9_-]+$/.test(savedId)) reviewId.value = savedId
+        if (!draft.scores || typeof draft.scores !== 'object') form.scores = emptyScores()
+        if (!Array.isArray(draft.tags)) form.tags = []
+        if (draftVersion !== 2) {
+          restoredLegacyDefaults.value = true
+          form.includeInLeaderboard = false
+          if (selectedScores.value.every((v) => v === 4)) form.scores = emptyScores()
+          if (form.tags.length === 1 && form.tags[0] === '给分奶妈') form.tags = []
+        }
         form.mode = 'append'
         if (
           form.term !== '自定义' &&
@@ -403,7 +432,7 @@ watch(
   (val) => {
     if (typeof window === 'undefined') return
     try {
-      localStorage.setItem(DRAFT_KEY, JSON.stringify(val))
+      localStorage.setItem(DRAFT_KEY, JSON.stringify({ ...val, draftVersion: 2, reviewId: reviewId.value }))
     } catch {
       // ignore
     }
@@ -552,9 +581,10 @@ watch(
       <section class="studio-card">
         <div class="step-heading">
           <span class="step-badge">02</span>
-          <h2>评分、成绩区间与 8 维标签</h2>
+          <h2>评分、成绩区间与标签（选填）</h2>
         </div>
 
+        <p v-if="restoredLegacyDefaults" class="rating-hint">已恢复旧草稿的文字。与旧版预填相同的评分和标签，请按你的体验重新选择。</p>
         <div class="rating-list">
           <div
             v-for="dim in scoreDimensions"
@@ -573,16 +603,19 @@ watch(
                 class="star-btn"
                 :class="{ 'is-on': n <= form.scores[dim.key] }"
                 :aria-label="`${dim.label} ${n} 分`"
+                :aria-pressed="form.scores[dim.key] === n"
                 @click="form.scores[dim.key] = n"
               >
                 ★
               </button>
               <span class="star-desc">
-                {{ dim.labels[form.scores[dim.key] - 1] }}
+                {{ dim.labels[form.scores[dim.key] - 1] || '未评分' }}
               </span>
             </div>
           </div>
         </div>
+
+        <button v-if="selectedScores.some(v => v > 0)" type="button" class="back-link" @click="form.scores = emptyScores()">清除评分</button>
 
         <div class="grade-section">
           <div class="tag-group-label">
@@ -790,7 +823,7 @@ watch(
             <div>
               <div class="lb-switch-title">参与「用户评价数排行榜」统计</div>
               <div class="lb-switch-desc">
-                每次发表评价均可自由选择：勾选后按下方署名计入用户评价数排行榜；取消勾选则保持完全匿名不计入。
+                勾选后，本站展示昵称并计入贡献榜。留空可不署名。公开 Issue 和 PR 会显示 GitHub 账号，邮件收件人可见发件地址。
               </div>
             </div>
           </label>
@@ -841,13 +874,6 @@ watch(
           <div v-if="previewSaved && selectedCourseObj" class="feedback-links-row">
             <a :href="withBase(selectedCourseObj.url)" class="feedback-link">
               去课程页查看本机预览 →
-            </a>
-            <a
-              v-if="form.includeInLeaderboard && form.nickname.trim()"
-              :href="withBase(`/user?name=${encodeURIComponent(form.nickname.trim())}`)"
-              class="feedback-link"
-            >
-              查看我的评价页 →
             </a>
           </div>
         </div>

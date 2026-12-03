@@ -1,3 +1,4 @@
+import { ACTIVE_TERM, REFERENCE_FIRST_MONDAY, parseFirstMonday } from './academic-term'
 import type { CourseItem } from './schema'
 import {
   DAY_LABELS,
@@ -113,7 +114,7 @@ export function downloadScheduleCsv(
   planned: PlannedCourseEntry[],
   allCourses: CourseItem[],
 ): void {
-  const courseMap = new Map(allCourses.map((c) => [c.title, c]))
+  const courseMap = new Map(allCourses.map((c) => [c.url, c]))
   const header = [
     '课程名称',
     '开课单位',
@@ -129,32 +130,23 @@ export function downloadScheduleCsv(
   const rows: string[][] = [header]
 
   for (const entry of planned) {
-    const c = courseMap.get(entry.courseTitle)
+    const c = courseMap.get(entry.courseUrl)
     if (!c) continue
     const cls = getSelectedClassSchedule(c, entry.classCode)
-    const timeStr = cls
-      ? cls.sessions.map((s) => `${s.weeks} ${s.slot}`).join('；')
-      : '待确认'
-    const roomStr = cls
-      ? Array.from(new Set(cls.sessions.map((s) => s.room).filter(Boolean))).join(' / ')
-      : ''
-    rows.push([
-      c.title,
-      c.college,
-      c.courseType,
-      String(c.creditNum || ''),
-      String(c.hoursNum || ''),
-      cls?.className || '',
-      cls?.code || '',
-      timeStr,
-      roomStr,
-      c.examMode,
-    ])
+    const sessions = cls?.sessions.length ? cls.sessions : [null]
+    for (const session of sessions) {
+      rows.push([
+        c.title, c.college, c.courseType, String(c.creditNum), String(c.hoursNum),
+        cls?.className || '', cls?.code || entry.classCode,
+        session ? [session.weeks, session.slot].filter(Boolean).join(' ') : '待确认',
+        session?.room || '', c.examMode,
+      ])
+    }
   }
 
   const csv = '\uFEFF' + rows.map((r) => r.map(csvEscape).join(',')).join('\r\n')
   const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' })
-  triggerBlobDownload(blob, 'HIAS-2026秋模拟课表.csv')
+  triggerBlobDownload(blob, `HIAS-${ACTIVE_TERM.replace(/\s/g, '')}模拟课表.csv`)
 }
 
 /**
@@ -166,7 +158,7 @@ export function downloadScheduleTxt(
 ): void {
   const text = exportScheduleAsText(planned, allCourses)
   const blob = new Blob([text], { type: 'text/plain;charset=utf-8' })
-  triggerBlobDownload(blob, 'HIAS-2026秋模拟课表.txt')
+  triggerBlobDownload(blob, `HIAS-${ACTIVE_TERM.replace(/\s/g, '')}模拟课表.txt`)
 }
 
 function pad2(n: number): string {
@@ -191,31 +183,29 @@ function escapeIcsText(s: string): string {
 export function downloadScheduleIcs(
   planned: PlannedCourseEntry[],
   allCourses: CourseItem[],
-): void {
+  firstMonday = REFERENCE_FIRST_MONDAY,
+): boolean {
+  const termStart = parseFirstMonday(firstMonday)
+  if (!termStart) return false
   const { slots } = buildParsedSlotsAndConflicts(planned, allCourses)
-  const courseMap = new Map(allCourses.map((c) => [c.title, c]))
-  // 2026 秋季学期第 1 周周一基准日期（2026-09-07）
-  const termStart = new Date(2026, 8, 7)
+  const courseMap = new Map(allCourses.map((c) => [c.url, c]))
   const now = new Date()
   const dtStamp = `${now.getUTCFullYear()}${pad2(now.getUTCMonth() + 1)}${pad2(now.getUTCDate())}T${pad2(now.getUTCHours())}${pad2(now.getUTCMinutes())}${pad2(now.getUTCSeconds())}Z`
 
   const lines: string[] = [
     'BEGIN:VCALENDAR',
     'VERSION:2.0',
-    'PRODID:-//HIAS Survival Guide//Mock Schedule 2026 Autumn//ZH',
+    'PRODID:-//HIAS Survival Guide//Mock Schedule//ZH',
     'CALSCALE:GREGORIAN',
-    'X-WR-CALNAME:HIAS 2026秋模拟课表',
+    `X-WR-CALNAME:HIAS ${ACTIVE_TERM}模拟课表`,
     'X-WR-TIMEZONE:Asia/Shanghai',
   ]
 
-  let uidCounter = 1
   for (const slot of slots) {
-    const course = courseMap.get(slot.courseTitle)
+    const course = courseMap.get(slot.courseUrl)
     const startT = PERIOD_TIMES[slot.startPeriod]?.start || [8, 30]
     const endT = PERIOD_TIMES[slot.endPeriod]?.end || [10, 10]
-    const weeks = slot.weeks.length > 0 ? slot.weeks : [1]
-
-    for (const week of weeks) {
+    for (const week of slot.weeks) {
       const eventDate = new Date(termStart.getTime())
       eventDate.setDate(termStart.getDate() + (week - 1) * 7 + (slot.day - 1))
 
@@ -224,14 +214,14 @@ export function downloadScheduleIcs(
         `第${week}周 ${DAY_LABELS[slot.day]} 第${slot.startPeriod}-${slot.endPeriod}节`,
         slot.className ? `班次：${slot.className}` : '',
         course?.examMode ? `考核：${course.examMode}` : '',
-        '（注：由 HIAS 生存手册按 2026 秋第 1 周 2026-09-07 基准生成，具体开课周次请以教务校历为准）',
+        `第一周周一按 ${firstMonday} 推算，调停课请核对教务通知。`,
       ]
         .filter(Boolean)
         .join('\n')
 
       lines.push(
         'BEGIN:VEVENT',
-        `UID:hias-2026a-${uidCounter++}@hias-guide`,
+        `UID:${encodeURIComponent(course?.term || ACTIVE_TERM)}-${encodeURIComponent(slot.classCode || slot.courseUrl)}-${week}-${slot.day}-${slot.startPeriod}-${slot.endPeriod}@hias-guide`,
         `DTSTAMP:${dtStamp}`,
         `DTSTART;TZID=Asia/Shanghai:${formatIcsDateTime(eventDate, startT[0], startT[1])}`,
         `DTEND;TZID=Asia/Shanghai:${formatIcsDateTime(eventDate, endT[0], endT[1])}`,
@@ -244,9 +234,11 @@ export function downloadScheduleIcs(
   }
 
   lines.push('END:VCALENDAR')
-  const content = lines.filter(Boolean).join('\r\n')
+  if (!lines.includes('BEGIN:VEVENT')) return false
+  const content = lines.filter(Boolean).join('\r\n') + '\r\n'
   const blob = new Blob([content], { type: 'text/calendar;charset=utf-8' })
-  triggerBlobDownload(blob, 'HIAS-2026秋模拟课表.ics')
+  triggerBlobDownload(blob, `HIAS-${ACTIVE_TERM.replace(/\s/g, '')}模拟课表.ics`)
+  return true
 }
 
 function drawRoundedRect(
@@ -309,15 +301,15 @@ export function downloadSchedulePng(
       resolve(false)
       return
     }
-    const { slots, conflicts, conflictingCourseTitles } =
+    const { slots, conflicts, conflictingCourseUrls } =
       buildParsedSlotsAndConflicts(planned, allCourses)
-    const courseMap = new Map(allCourses.map((c) => [c.title, c]))
+    const courseMap = new Map(allCourses.map((c) => [c.url, c]))
 
     let totalCredits = 0
     let totalHours = 0
     const selectedCourses: CourseItem[] = []
     for (const p of planned) {
-      const c = courseMap.get(p.courseTitle)
+      const c = courseMap.get(p.courseUrl)
       if (c) {
         selectedCourses.push(c)
         totalCredits += c.creditNum || 0
@@ -360,7 +352,7 @@ export function downloadSchedulePng(
     // 顶部标题与汇总
     ctx.fillStyle = '#0f172a'
     ctx.font = `700 24px ${fontSans}`
-    ctx.fillText('HIAS 2026 秋模拟周课表', padX, padTop + 26)
+    ctx.fillText(`HIAS ${ACTIVE_TERM}模拟周课表`, padX, padTop + 26)
 
     const creditText = totalCredits.toFixed(1).replace(/\.0$/, '')
     ctx.fillStyle = '#475569'
@@ -483,7 +475,7 @@ export function downloadSchedulePng(
         const cardW = subW - (colCount > 1 ? 2 : 0)
         const cardY = tableTop + dayHeadH + (slot.startPeriod - 1) * rowH + 3
         const cardH = (slot.endPeriod - slot.startPeriod + 1) * rowH - 6
-        const isConflict = conflictingCourseTitles.has(slot.courseTitle)
+        const isConflict = conflictingCourseUrls.has(slot.courseUrl)
 
         // 卡片填充
         drawRoundedRect(ctx, cardX, cardY, cardW, cardH, 8)
@@ -547,7 +539,7 @@ export function downloadSchedulePng(
     if (canvas.toBlob) {
       canvas.toBlob((blob) => {
         if (blob) {
-          triggerBlobDownload(blob, 'HIAS-2026秋模拟课表.png')
+          triggerBlobDownload(blob, `HIAS-${ACTIVE_TERM.replace(/\s/g, '')}模拟课表.png`)
           resolve(true)
         } else {
           resolve(false)
@@ -556,7 +548,7 @@ export function downloadSchedulePng(
     } else {
       const link = document.createElement('a')
       link.href = canvas.toDataURL('image/png')
-      link.download = 'HIAS-2026秋模拟课表.png'
+      link.download = `HIAS-${ACTIVE_TERM.replace(/\s/g, '')}模拟课表.png`
       document.body.appendChild(link)
       link.click()
       document.body.removeChild(link)

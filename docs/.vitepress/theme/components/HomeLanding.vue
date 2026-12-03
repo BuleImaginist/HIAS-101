@@ -1,58 +1,6 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
 import { withBase } from 'vitepress'
-import { data as allCourses } from '../../data/courses.data'
-import { data as allGuides } from '../../data/life.data'
-import { loadReviewLeaderboard } from '../../data/review-leaderboard-store'
-
-const initialPosts =
-  allCourses.reduce((sum, c) => sum + c.reviewCount, 0) + allGuides.length
-
-const initialUsersSet = new Set<string>()
-for (const c of allCourses) {
-  for (const a of c.reviewAuthors) {
-    if (a.trim()) initialUsersSet.add(a.trim())
-  }
-}
-for (const g of allGuides) {
-  for (const a of g.contributors) {
-    if (a.trim()) initialUsersSet.add(a.trim())
-  }
-}
-
-const experienceCount = ref(initialPosts)
-const participantCount = ref(initialUsersSet.size)
-
-onMounted(async () => {
-  try {
-    const lb = await loadReviewLeaderboard()
-    const users = new Set<string>(lb.entries.map((e) => e.nickname))
-    for (const g of allGuides) {
-      for (const a of g.contributors) {
-        if (a.trim()) users.add(a.trim())
-      }
-    }
-    const publishedReviews = allCourses.reduce((sum, c) => sum + c.reviewCount, 0)
-    let localCount = 0
-    try {
-      const raw = localStorage.getItem('hias-local-review-previews-v3')
-      if (raw) {
-        const arr = JSON.parse(raw)
-        if (Array.isArray(arr)) {
-          localCount = arr.filter(
-            (x) => x && typeof x.takeaways === 'string' && x.takeaways.trim(),
-          ).length
-        }
-      }
-    } catch {
-      // ignore
-    }
-    experienceCount.value = publishedReviews + localCount + allGuides.length
-    participantCount.value = users.size
-  } catch {
-    // keep SSR counts
-  }
-})
+import { data as overview } from '../../data/overview.data'
 </script>
 
 <template>
@@ -92,13 +40,13 @@ onMounted(async () => {
 
         <div class="home-metrics" aria-label="社区共建数据">
           <a :href="withBase('/leaderboard')" class="metric-link">
-            <span class="metric-num">{{ experienceCount }}</span>
-            <span class="metric-unit">篇经验贴</span>
+            <span class="metric-num">{{ overview.posts }}</span>
+            <span class="metric-unit">篇经验帖</span>
           </a>
           <span class="metric-sep" aria-hidden="true" />
           <a :href="withBase('/leaderboard?tab=users')" class="metric-link">
-            <span class="metric-num">{{ participantCount }}</span>
-            <span class="metric-unit">位参与同学</span>
+            <span class="metric-num">{{ overview.authors }}</span>
+            <span class="metric-unit">位署名贡献者</span>
           </a>
         </div>
       </section>

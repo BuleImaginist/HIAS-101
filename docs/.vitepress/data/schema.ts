@@ -71,6 +71,7 @@ export interface CourseItem {
   hoursNum: number
   teachMode: string
   examMode: string
+  term: string
   /** 课表限选总人数（0 表示课表未设上限） */
   capacity: number
   /** 课表已选总人数 */
@@ -105,6 +106,7 @@ export interface LifeGuideItem {
   /** 办事地点、时间、材料摘要 */
   logistics: string
   lastVerified: string
+  reviewNote: string
   summary: string
   contributors: string[]
   folderOrder: string
@@ -144,7 +146,7 @@ export interface ReviewSubmissionPayload {
   credits: string
   teacher: string
   term: string
-  scores: CourseScores
+  scores: CourseScores | null
   gradeBand: GradeBandKey
   tags: string[]
   attendanceAndWorkload: string
@@ -164,6 +166,7 @@ export interface LifeGuideSubmissionPayload {
   /** 详细说明 */
   details: string
   nickname: string
+  verifiedMonth?: string
   targetRepoPath?: string
 }
 

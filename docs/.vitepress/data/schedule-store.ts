@@ -1,3 +1,4 @@
+import { ACTIVE_TERM } from './academic-term'
 import type { CourseClassSchedule, CourseItem } from './schema'
 
 export interface PlannedCourseEntry {
@@ -13,6 +14,7 @@ export interface ParsedSessionSlot {
   collegeShort: string
   courseType: string
   className: string
+  classCode: string
   weeksRaw: string
   weeks: number[]
   day: number // 1=周一 .. 7=周日
@@ -31,7 +33,8 @@ export interface ScheduleConflict {
   courseB: string
 }
 
-const STORAGE_KEY = 'hias-mock-schedule-v1'
+const LEGACY_KEY = 'hias-mock-schedule-v1'
+const STORAGE_KEY = `hias-mock-schedule-v2:${ACTIVE_TERM}`
 export const SCHEDULE_CHANGED_EVENT = 'hias-schedule-changed'
 
 const DAY_MAP: Record<string, number> = {
@@ -120,7 +123,7 @@ export function formatWeeksCompact(weeks: number[]): string {
 export function loadPlannedCourses(): PlannedCourseEntry[] {
   if (typeof window === 'undefined') return []
   try {
-    const raw = localStorage.getItem(STORAGE_KEY)
+    const raw = localStorage.getItem(STORAGE_KEY) ?? (ACTIVE_TERM === '2026 秋' ? localStorage.getItem(LEGACY_KEY) : null)
     if (!raw) return []
     const parsed = JSON.parse(raw)
     if (!Array.isArray(parsed)) return []
@@ -144,9 +147,9 @@ function savePlannedCourses(list: PlannedCourseEntry[]): void {
 
 export function isCoursePlanned(
   list: PlannedCourseEntry[],
-  courseTitle: string,
+  courseUrl: string,
 ): boolean {
-  return list.some((item) => item.courseTitle === courseTitle)
+  return list.some((item) => item.courseUrl === courseUrl)
 }
 
 export function togglePlannedCourse(
@@ -154,7 +157,7 @@ export function togglePlannedCourse(
   preferredClassCode?: string,
 ): { added: boolean; list: PlannedCourseEntry[] } {
   const current = loadPlannedCourses()
-  const idx = current.findIndex((c) => c.courseTitle === course.title)
+  const idx = current.findIndex((c) => c.courseUrl === course.url)
   if (idx >= 0) {
     const next = current.filter((_, i) => i !== idx)
     savePlannedCourses(next)
@@ -176,18 +179,18 @@ export function togglePlannedCourse(
 }
 
 export function updatePlannedCourseClass(
-  courseTitle: string,
+  courseUrl: string,
   classCode: string,
 ): PlannedCourseEntry[] {
   const next = loadPlannedCourses().map((item) =>
-    item.courseTitle === courseTitle ? { ...item, classCode } : item,
+    item.courseUrl === courseUrl ? { ...item, classCode } : item,
   )
   savePlannedCourses(next)
   return next
 }
 
-export function removePlannedCourse(courseTitle: string): PlannedCourseEntry[] {
-  const next = loadPlannedCourses().filter((item) => item.courseTitle !== courseTitle)
+export function removePlannedCourse(courseUrl: string): PlannedCourseEntry[] {
+  const next = loadPlannedCourses().filter((item) => item.courseUrl !== courseUrl)
   savePlannedCourses(next)
   return next
 }
@@ -201,10 +204,7 @@ export function getSelectedClassSchedule(
   course: CourseItem,
   classCode: string,
 ): CourseClassSchedule | null {
-  if (!course.schedules || course.schedules.length === 0) return null
-  return (
-    course.schedules.find((c) => c.code === classCode) || course.schedules[0]
-  )
+  return course.schedules.find((c) => c.code === classCode) || null
 }
 
 export function buildParsedSlotsAndConflicts(
@@ -213,13 +213,13 @@ export function buildParsedSlotsAndConflicts(
 ): {
   slots: ParsedSessionSlot[]
   conflicts: ScheduleConflict[]
-  conflictingCourseTitles: Set<string>
+  conflictingCourseUrls: Set<string>
 } {
-  const courseMap = new Map(allCourses.map((c) => [c.title, c]))
+  const courseMap = new Map(allCourses.map((c) => [c.url, c]))
   const slots: ParsedSessionSlot[] = []
 
   planned.forEach((entry, idx) => {
-    const course = courseMap.get(entry.courseTitle)
+    const course = courseMap.get(entry.courseUrl)
     if (!course) return
     const cls = getSelectedClassSchedule(course, entry.classCode)
     if (!cls) return
@@ -235,6 +235,7 @@ export function buildParsedSlotsAndConflicts(
         collegeShort: course.collegeShort,
         courseType: course.courseType,
         className: cls.className,
+        classCode: cls.code,
         weeksRaw: sess.weeks,
         weeks,
         day: parsedSlot.day,
@@ -247,14 +248,14 @@ export function buildParsedSlotsAndConflicts(
   })
 
   const conflicts: ScheduleConflict[] = []
-  const conflictingCourseTitles = new Set<string>()
-  const seenConflictKeys = new Set<string>()
+  const conflictingCourseUrls = new Set<string>()
+  const conflictsByKey = new Map<string, ScheduleConflict>()
 
   for (let i = 0; i < slots.length; i++) {
     for (let j = i + 1; j < slots.length; j++) {
       const a = slots[i]
       const b = slots[j]
-      if (a.courseTitle === b.courseTitle) continue
+      if (a.courseUrl === b.courseUrl) continue
       if (a.day !== b.day) continue
 
       const overlapStart = Math.max(a.startPeriod, b.startPeriod)
@@ -267,24 +268,29 @@ export function buildParsedSlotsAndConflicts(
         continue
       }
 
-      const pairKey = [a.courseTitle, b.courseTitle].sort().join('::') + `::${a.day}:${overlapStart}-${overlapEnd}`
-      if (seenConflictKeys.has(pairKey)) continue
-      seenConflictKeys.add(pairKey)
+      const pairKey = [a.courseUrl, b.courseUrl].sort().join('::') + `::${a.day}:${overlapStart}-${overlapEnd}`
+      const previous = conflictsByKey.get(pairKey)
+      if (previous) {
+        previous.overlapWeeks = [...new Set([...previous.overlapWeeks, ...overlapWeeks])].sort((x, y) => x - y)
+        continue
+      }
 
-      conflictingCourseTitles.add(a.courseTitle)
-      conflictingCourseTitles.add(b.courseTitle)
-      conflicts.push({
+      conflictingCourseUrls.add(a.courseUrl)
+      conflictingCourseUrls.add(b.courseUrl)
+      const conflict = {
         id: pairKey,
         day: a.day,
-        overlapPeriods: [overlapStart, overlapEnd],
+        overlapPeriods: [overlapStart, overlapEnd] as [number, number],
         overlapWeeks,
         courseA: a.courseTitle,
         courseB: b.courseTitle,
-      })
+      }
+      conflicts.push(conflict)
+      conflictsByKey.set(pairKey, conflict)
     }
   }
 
-  return { slots, conflicts, conflictingCourseTitles }
+  return { slots, conflicts, conflictingCourseUrls }
 }
 
 /**
@@ -294,13 +300,13 @@ export function exportScheduleAsText(
   planned: PlannedCourseEntry[],
   allCourses: CourseItem[],
 ): string {
-  const courseMap = new Map(allCourses.map((c) => [c.title, c]))
-  const lines = ['【HIAS 2026 秋模拟课表清单】', '']
+  const courseMap = new Map(allCourses.map((c) => [c.url, c]))
+  const lines = [`【HIAS ${ACTIVE_TERM}模拟课表清单】`, '']
   let totalCredits = 0
   let totalHours = 0
 
   planned.forEach((entry, idx) => {
-    const c = courseMap.get(entry.courseTitle)
+    const c = courseMap.get(entry.courseUrl)
     if (!c) return
     totalCredits += c.creditNum || 0
     totalHours += c.hoursNum || 0

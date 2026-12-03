@@ -28,6 +28,12 @@ body:
       label: 办事地点、时间、材料
       placeholder: 例如：云艺行政楼一楼自助机；工作日 8:30-17:00（午休 11:30-13:30）；携带校园卡、身份证
 
+  - type: input
+    id: verified_month
+    attributes:
+      label: 实测核验年月（选填）
+      placeholder: YYYY-MM
+
   - type: textarea
     id: details
     attributes:
@@ -40,7 +46,7 @@ body:
     id: contributor_name
     attributes:
       label: 署名昵称（选填）
-      placeholder: 留空按匿名处理（请勿填真实姓名或学号）
+      placeholder: 留空则站点不署名，公开 Issue 会显示 GitHub 账号
 
   - type: checkboxes
     id: compliance

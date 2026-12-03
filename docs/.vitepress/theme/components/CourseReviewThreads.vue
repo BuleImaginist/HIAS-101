@@ -63,7 +63,7 @@ function refreshLocalPreviews() {
     return
   }
   localPreviews.value = getLocalPreviewReviewsForCourse(
-    matchedCourse.value.title,
+    matchedCourse.value.url,
     matchedCourse.value.reviewCount,
   )
 }
@@ -242,13 +242,7 @@ onBeforeUnmount(() => {
         </div>
 
         <div class="preview-meta-row">
-          <a
-            v-if="rev.author"
-            :href="withBase(`/user?name=${encodeURIComponent(rev.author)}`)"
-            class="author-jump-link"
-          >
-            署名：{{ rev.author }}（查看全部评价 →）
-          </a>
+          <span v-if="rev.author" class="meta-muted">预览署名：{{ rev.author }}</span>
           <span v-else class="meta-muted">署名：匿名同学</span>
           <span v-if="rev.scores" class="meta-score">
             综合 ★{{ rev.scores.overall }}｜给分 {{ rev.scores.grading }}｜轻松 {{ rev.scores.workload }}｜收获 {{ rev.scores.gain }}

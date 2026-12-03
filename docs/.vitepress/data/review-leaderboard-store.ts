@@ -1,5 +1,4 @@
 import { data as publishedCourses } from './courses.data'
-import { SITE_CONFIG } from './site-config'
 import type {
   CourseItem,
   CourseScores,
@@ -18,7 +17,6 @@ export interface ReviewLeaderboardData {
   entries: ReviewLeaderboardEntry[]
   totalOptInReviews: number
   totalContributors: number
-  hasCloudSync: boolean
 }
 
 export type CourseRankDimension =
@@ -53,7 +51,7 @@ export interface LocalReviewPreviewRecord {
   collegeShort: string
   term: string
   teacher: string
-  scores: CourseScores
+  scores: CourseScores | null
   gradeBand: GradeBandKey
   tags: string[]
   attendance: string
@@ -96,7 +94,7 @@ export function saveLocalReviewPreview(params: {
   collegeShort: string
   term: string
   teacher: string
-  scores: CourseScores
+  scores: CourseScores | null
   gradeBand: GradeBandKey
   tags: string[]
   attendance: string
@@ -105,7 +103,7 @@ export function saveLocalReviewPreview(params: {
   recommendedFor: string
   nickname: string
   includeInLeaderboard: boolean
-}): LocalReviewPreviewRecord {
+}): LocalReviewPreviewRecord | null {
   const record: LocalReviewPreviewRecord = {
     id: `preview-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
     courseTitle: params.courseTitle.trim(),
@@ -114,7 +112,7 @@ export function saveLocalReviewPreview(params: {
     collegeShort: params.collegeShort.trim(),
     term: params.term.trim() || '2026 秋',
     teacher: params.teacher.trim().toUpperCase(),
-    scores: { ...params.scores },
+    scores: params.scores ? { ...params.scores } : null,
     gradeBand: params.gradeBand || '',
     tags: [...params.tags],
     attendance: params.attendance.trim(),
@@ -128,19 +126,15 @@ export function saveLocalReviewPreview(params: {
     createdAt: new Date().toISOString(),
   }
 
-  if (typeof window !== 'undefined') {
-    try {
-      const current = readLocalPreviews()
-      localStorage.setItem(
-        LOCAL_PREVIEWS_KEY,
-        JSON.stringify([...current, record].slice(-100)),
-      )
-      window.dispatchEvent(new CustomEvent('hias-local-preview-changed'))
-    } catch {
-      // ignore storage errors
-    }
+  if (typeof window === 'undefined') return null
+  try {
+    const current = readLocalPreviews()
+    localStorage.setItem(LOCAL_PREVIEWS_KEY, JSON.stringify([...current, record].slice(-100)))
+    window.dispatchEvent(new CustomEvent('hias-local-preview-changed'))
+    return record
+  } catch {
+    return null
   }
-  return record
 }
 
 export function removeLocalReviewPreview(previewId: string): void {
@@ -181,11 +175,11 @@ function toPublishedReview(
 }
 
 export function getLocalPreviewReviewsForCourse(
-  courseTitle: string,
+  courseUrl: string,
   baseCount = 0,
 ): PublishedReview[] {
   return readLocalPreviews()
-    .filter((r) => r.courseTitle === courseTitle)
+    .filter((r) => r.courseUrl === courseUrl)
     .map((rec, idx) => toPublishedReview(rec, baseCount + idx + 1))
 }
 
@@ -202,88 +196,7 @@ export function getAllReviewsByUser(nickname: string): PublishedReview[] {
     }
   }
 
-  for (const rec of readLocalPreviews()) {
-    if (rec.includeInLeaderboard && rec.nickname.trim() === target) {
-      results.push(toPublishedReview(rec, results.length + 1))
-    }
-  }
-
   return results
-}
-
-/**
- * 合并单门课程的已收录评价与本机预览数据（以真实带评分条数加权，避免无分评价拉偏均值）
- */
-export function getMergedCourseMetrics(course: CourseItem): {
-  scores: CourseScores | null
-  reviewCount: number
-  scoredCount: number
-  gradeDistribution: Record<string, number>
-  tags: string[]
-} {
-  const localForCourse = readLocalPreviews().filter(
-    (r) => r.courseTitle === course.title,
-  )
-
-  const gradeDistribution: Record<string, number> = {
-    ...course.gradeDistribution,
-  }
-  const mergedTags = [...course.tags]
-
-  for (const r of localForCourse) {
-    if (r.gradeBand) {
-      gradeDistribution[r.gradeBand] =
-        (gradeDistribution[r.gradeBand] || 0) + 1
-    }
-    for (const t of r.tags) {
-      if (!mergedTags.includes(t)) mergedTags.push(t)
-    }
-  }
-
-  const baseCount = course.reviewCount
-  const baseScoredCount = course.scores
-    ? Math.max(1, course.scoredReviewCount || 0)
-    : 0
-  const localCount = localForCourse.length
-  const totalCount = baseCount + localCount
-
-  if (totalCount === 0 || localCount === 0) {
-    return {
-      scores: course.scores,
-      reviewCount: baseCount,
-      scoredCount: baseScoredCount,
-      gradeDistribution,
-      tags: mergedTags,
-    }
-  }
-
-  const totalWeight = baseScoredCount + localCount
-  const sum: CourseScores = {
-    overall: (course.scores?.overall ?? 0) * baseScoredCount,
-    grading: (course.scores?.grading ?? 0) * baseScoredCount,
-    workload: (course.scores?.workload ?? 0) * baseScoredCount,
-    gain: (course.scores?.gain ?? 0) * baseScoredCount,
-  }
-
-  for (const r of localForCourse) {
-    sum.overall += r.scores.overall
-    sum.grading += r.scores.grading
-    sum.workload += r.scores.workload
-    sum.gain += r.scores.gain
-  }
-
-  return {
-    scores: {
-      overall: Number((sum.overall / totalWeight).toFixed(1)),
-      grading: Number((sum.grading / totalWeight).toFixed(1)),
-      workload: Number((sum.workload / totalWeight).toFixed(1)),
-      gain: Number((sum.gain / totalWeight).toFixed(1)),
-    },
-    reviewCount: totalCount,
-    scoredCount: totalWeight,
-    gradeDistribution,
-    tags: mergedTags,
-  }
 }
 
 /**
@@ -298,19 +211,14 @@ export function loadCourseLeaderboard(
   totalRatedCourses: number
   bayesianPriorMean: number
 } {
-  const allMerged = publishedCourses.map((course) => ({
-    course,
-    merged: getMergedCourseMetrics(course),
-  }))
-
   let priorMean = BAYESIAN_FALLBACK_MEAN
   if (dimension !== 'reviews') {
     let weightedSum = 0
     let totalScored = 0
-    for (const item of allMerged) {
-      if (item.merged.scores && item.merged.scoredCount > 0) {
-        weightedSum += item.merged.scores[dimension] * item.merged.scoredCount
-        totalScored += item.merged.scoredCount
+    for (const course of publishedCourses) {
+      if (course.scores && course.scoredReviewCount > 0) {
+        weightedSum += course.scores[dimension] * course.scoredReviewCount
+        totalScored += course.scoredReviewCount
       }
     }
     if (totalScored > 0) {
@@ -318,23 +226,23 @@ export function loadCourseLeaderboard(
     }
   }
 
-  const candidates = allMerged
+  const candidates = publishedCourses
     .filter(
-      ({ course }) =>
+      (course) =>
         collegeFilter === '全部' || course.college === collegeFilter,
     )
-    .map(({ course, merged }) => {
+    .map((course) => {
       if (dimension === 'reviews') {
         return {
           course,
-          effectiveScores: merged.scores,
-          effectiveReviewCount: merged.reviewCount,
-          metricValue: merged.reviewCount,
-          rawScore: merged.scores ? merged.scores.overall : null,
+          effectiveScores: course.scores,
+          effectiveReviewCount: course.reviewCount,
+          metricValue: course.reviewCount,
+          rawScore: course.scores ? course.scores.overall : null,
         }
       }
-      const raw = merged.scores ? merged.scores[dimension] : null
-      const v = merged.scoredCount
+      const raw = course.scores ? course.scores[dimension] : null
+      const v = course.scoredReviewCount
       const bayesian =
         raw !== null
           ? (v / (v + BAYESIAN_PRIOR_WEIGHT)) * raw +
@@ -342,8 +250,8 @@ export function loadCourseLeaderboard(
           : 0
       return {
         course,
-        effectiveScores: merged.scores,
-        effectiveReviewCount: merged.reviewCount,
+        effectiveScores: course.scores,
+        effectiveReviewCount: course.reviewCount,
         metricValue: Number(bayesian.toFixed(2)),
         rawScore: raw,
       }
@@ -377,12 +285,11 @@ export function loadCourseLeaderboard(
 }
 
 /**
- * 加载「用户评价数排行榜」（仅统计自愿勾选参与排行榜的署名评价；可选合并 Worker 云端实时榜）
+ * 加载「用户评价数排行榜」（仅统计自愿勾选参与排行榜的署名评价）
  */
 export async function loadReviewLeaderboard(): Promise<ReviewLeaderboardData> {
   const agg = new Map<string, { count: number; lastLabel: string }>()
   let totalOptInReviews = 0
-  let hasCloudSync = false
 
   const addEntry = (nickname: string, countDelta: number, label: string) => {
     const clean = nickname.trim()
@@ -405,41 +312,6 @@ export async function loadReviewLeaderboard(): Promise<ReviewLeaderboardData> {
     }
   }
 
-  for (const rec of readLocalPreviews()) {
-    if (rec.includeInLeaderboard && rec.nickname) {
-      addEntry(rec.nickname, 1, `${rec.term} · 本机预览`)
-    }
-  }
-
-  const webhookBase = SITE_CONFIG.submission.webhookUrl.trim().replace(/\/+$/, '')
-  if (webhookBase && typeof fetch !== 'undefined') {
-    try {
-      const res = await fetch(`${webhookBase}/leaderboard`, {
-        headers: { Accept: 'application/json' },
-      })
-      if (res.ok) {
-        const data = await res.json()
-        if (Array.isArray(data?.entries)) {
-          hasCloudSync = true
-          for (const item of data.entries) {
-            const nick = String(item?.nickname || '').trim()
-            const cnt = Number(item?.count || 0)
-            if (nick && cnt > 0) {
-              const existing = agg.get(nick)
-              if (!existing) {
-                addEntry(nick, cnt, '云端已投稿')
-              } else if (cnt > existing.count) {
-                addEntry(nick, cnt - existing.count, '云端实时同步')
-              }
-            }
-          }
-        }
-      }
-    } catch {
-      // 云端不可达时静默降级为本地与构建数据
-    }
-  }
-
   const entries: ReviewLeaderboardEntry[] = Array.from(agg.entries())
     .sort((a, b) => {
       if (b[1].count !== a[1].count) return b[1].count - a[1].count
@@ -456,26 +328,14 @@ export async function loadReviewLeaderboard(): Promise<ReviewLeaderboardData> {
     entries,
     totalOptInReviews,
     totalContributors: entries.length,
-    hasCloudSync,
   }
 }
 
-/**
- * 社区概览统计：严格与用户评价数排行榜口径一致（不再混入本机评论默认的「匿名同学」）
- */
-export async function loadCommunityOverviewStats(): Promise<CommunityOverviewStats> {
+export function loadCommunityOverviewStats(): CommunityOverviewStats {
   const courseCount = publishedCourses.length
-  const publishedReviews = publishedCourses.reduce(
-    (sum, item) => sum + item.reviewCount,
-    0,
-  )
-
-  const leaderboard = await loadReviewLeaderboard()
-  const localPreviewCount = readLocalPreviews().length
-
   return {
     courseCount,
-    reviewCount: publishedReviews + localPreviewCount,
-    userCount: leaderboard.totalContributors,
+    reviewCount: publishedCourses.reduce((sum, course) => sum + course.reviewCount, 0),
+    userCount: new Set(publishedCourses.flatMap((course) => course.reviewAuthors)).size,
   }
 }

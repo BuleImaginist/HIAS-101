@@ -34,7 +34,7 @@ function parseScores(raw: unknown): CourseScores | null {
   const grading = Number(record.grading)
   const workload = Number(record.workload)
   const gain = Number(record.gain)
-  if ([overall, grading, workload, gain].some((v) => Number.isNaN(v) || v <= 0)) {
+  if ([overall, grading, workload, gain].some((v) => !Number.isFinite(v) || v < 1 || v > 5)) {
     return null
   }
   return { overall, grading, workload, gain }
@@ -45,12 +45,12 @@ function parseInlineScores(line: string): CourseScores | null {
     /综合\s*([0-5](?:\.\d)?)\s*\/5[\s｜|]+给分\s*([0-5](?:\.\d)?)\s*\/5[\s｜|]+轻松(?:度)?\s*([0-5](?:\.\d)?)\s*\/5[\s｜|]+收获\s*([0-5](?:\.\d)?)\s*\/5/,
   )
   if (!m) return null
-  return {
+  return parseScores({
     overall: Number(m[1]),
     grading: Number(m[2]),
     workload: Number(m[3]),
     gain: Number(m[4]),
-  }
+  })
 }
 
 function extractH1(src: string): string {
@@ -134,7 +134,7 @@ function parseSchedules(raw: unknown): CourseClassSchedule[] {
   return list
 }
 
-function parseStructuredReviews(
+export function parseStructuredReviews(
   src: string,
   meta: {
     courseTitle: string
@@ -144,7 +144,7 @@ function parseStructuredReviews(
   },
 ): PublishedReview[] {
   const withoutFm = src.replace(/^---[\s\S]*?---\s*/, '')
-  const headingRegex = /^###\s+(评价\s*\d+[^\n]*)$/gm
+  const headingRegex = /^###[ \t]+(评价[ \t]*(?:(?:\d+|N)\b[^\n]*|[（(][^\n]*))$/gm
   const matches = Array.from(withoutFm.matchAll(headingRegex))
   if (matches.length === 0) return []
 
@@ -358,11 +358,6 @@ export default createContentLoader('courses/**/*.md', {
 
       const schedules = parseSchedules(page.frontmatter?.schedules)
 
-      const rawTags = page.frontmatter?.tags
-      const baseTags = Array.isArray(rawTags)
-        ? rawTags.map((t) => String(t).trim()).filter(Boolean)
-        : []
-
       const reviews = parseStructuredReviews(src, {
         courseTitle: title,
         courseUrl: page.url,
@@ -370,17 +365,9 @@ export default createContentLoader('courses/**/*.md', {
         collegeShort,
       })
 
-      const mergedTags = [...baseTags]
-      for (const rev of reviews) {
-        for (const t of rev.tags) {
-          if (!mergedTags.includes(t)) mergedTags.push(t)
-        }
-      }
+      const studentTags = [...new Set(reviews.flatMap((review) => review.tags))]
 
-      const reviewCount = Math.max(
-        reviews.length,
-        Number(page.frontmatter?.reviewCount || 0),
-      )
+      const reviewCount = reviews.length
 
       const reviewAuthors = reviews
         .map((r) => r.author)
@@ -403,6 +390,7 @@ export default createContentLoader('courses/**/*.md', {
         hoursNum: Number(page.frontmatter?.hoursNum || 0),
         teachMode: String(page.frontmatter?.teachMode || '课堂讲授'),
         examMode: String(page.frontmatter?.examMode || '见教学大纲'),
+        term: String(page.frontmatter?.term || ''),
         capacity: Number(page.frontmatter?.capacity || 0),
         enrolled: Number(page.frontmatter?.enrolled || 0),
         hasTeamTeachers: Boolean(page.frontmatter?.hasTeamTeachers),
@@ -414,7 +402,7 @@ export default createContentLoader('courses/**/*.md', {
           reviews,
           page.frontmatter?.gradeDistribution,
         ),
-        tags: mergedTags,
+        tags: studentTags,
         summary: String(
           page.frontmatter?.summary || extractFallbackSummary(src),
         ),
