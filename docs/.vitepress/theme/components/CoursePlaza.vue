@@ -1,19 +1,22 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { withBase } from 'vitepress'
-import { data as allCourses } from '../../data/courses.data'
+import { data as catalog } from '../../data/catalog.data'
+import { ACTIVE_TERM } from '../../data/academic-term'
 import { SITE_CONFIG } from '../../data/site-config'
 import {
   loadCommunityOverviewStats,
 } from '../../data/review-leaderboard-store'
 import {
-  SCHEDULE_CHANGED_EVENT,
+  SCHEDULE_CHANGED_EVENT, DAY_LABELS, parseTimeSlot, parseWeeksString, resolvePlan, buildParsedSlotsAndConflicts,
   isCoursePlanned,
   loadPlannedCourses,
   togglePlannedCourse,
   type PlannedCourseEntry,
 } from '../../data/schedule-store'
 import type { CourseItem } from '../../data/schema'
+
+const allCourses = catalog.filter(course => course.term === ACTIVE_TERM)
 
 type SortKey =
   | 'default'
@@ -26,17 +29,29 @@ type SortKey =
   | 'hours_asc'
   | 'title_asc'
 
-const LEVEL_OPTIONS = ['全部', '硕博通用课程', '硕士课程'] as const
+const LEVEL_OPTIONS = ['全部', ...new Set(allCourses.map(c => c.level))]
+const TYPES = [...new Set(allCourses.map(c => c.courseType))]
+const CREDITS = [...new Set(allCourses.map(c => c.creditNum))].sort((a, b) => a - b)
+const selectedType = ref('')
+const credit = ref('')
+const day = ref('')
+const period = ref('')
+const freeOnly = ref(false)
+const choices = ref<Record<string, string>>({})
+const rankReady = allCourses.some(c => c.scoredReviewCount >= 3)
 const EXAM_OPTIONS = ['全部', ...new Set(allCourses.map((course) => course.examMode).filter(Boolean))]
 
 const PAGE_SIZE = 24
-const FILTER_SESSION_KEY = 'hias-plaza-filter-state-v2'
+const FILTER_SESSION_KEY = 'hias-plaza-filter-state-v3:' + ACTIVE_TERM
 
 const searchQuery = ref('')
 const selectedCollege = ref('全部')
 const selectedLevel = ref<string>('全部')
 const selectedExam = ref<string>('全部')
-const onlyReviewed = ref(false)
+const reviewFilter = ref<'all' | 'reviewed' | 'empty'>('all')
+const reviewedCount = allCourses.filter(c => c.reviewCount > 0).length
+const reviewedUnits = new Set(allCourses.filter(c => c.reviewCount > 0).map(c => c.college)).size
+const unitCount = new Set(allCourses.map(c => c.college)).size
 const selectedTags = ref<string[]>([])
 const sortBy = ref<SortKey>('default')
 const visibleLimit = ref(PAGE_SIZE)
@@ -44,7 +59,7 @@ const showAdvancedFilters = ref(false)
 const isHydrated = ref(false)
 const plannedList = ref<PlannedCourseEntry[]>([])
 
-const stats = loadCommunityOverviewStats()
+const stats = loadCommunityOverviewStats(allCourses)
 
 const searchableTags = new Set<string>(
   SITE_CONFIG.tagCategories.flatMap((category) => category.subGroups.flatMap((group) => group.tags)),
@@ -62,7 +77,12 @@ function persistFilters() {
         selectedCollege: selectedCollege.value,
         selectedLevel: selectedLevel.value,
         selectedExam: selectedExam.value,
-        onlyReviewed: onlyReviewed.value,
+        selectedType: selectedType.value,
+        credit: credit.value,
+        day: day.value,
+        period: period.value,
+        freeOnly: freeOnly.value,
+        reviewFilter: reviewFilter.value,
         selectedTags: selectedTags.value,
         sortBy: sortBy.value,
         visibleLimit: visibleLimit.value,
@@ -84,11 +104,16 @@ function restoreFilters() {
     if (typeof saved.selectedCollege === 'string') selectedCollege.value = saved.selectedCollege
     if (typeof saved.selectedLevel === 'string') selectedLevel.value = saved.selectedLevel
     if (typeof saved.selectedExam === 'string') selectedExam.value = saved.selectedExam
-    if (typeof saved.onlyReviewed === 'boolean') onlyReviewed.value = saved.onlyReviewed
+    if (typeof saved.selectedType === 'string') selectedType.value = saved.selectedType
+    if (typeof saved.credit === 'string') credit.value = saved.credit
+    if (typeof saved.day === 'string') day.value = saved.day
+    if (typeof saved.period === 'string') period.value = saved.period
+    if (typeof saved.freeOnly === 'boolean') freeOnly.value = saved.freeOnly
+    if (['all','reviewed','empty'].includes(saved.reviewFilter)) reviewFilter.value = saved.reviewFilter
     if (Array.isArray(saved.selectedTags)) {
       selectedTags.value = saved.selectedTags.filter((x: unknown) => typeof x === 'string' && availableTags.value.includes(x))
     }
-    if (typeof saved.sortBy === 'string') sortBy.value = saved.sortBy as SortKey
+    if (typeof saved.sortBy === 'string' && (rankReady || !['overall','grading','workload'].includes(saved.sortBy))) sortBy.value = saved.sortBy as SortKey
     if (typeof saved.visibleLimit === 'number' && saved.visibleLimit >= PAGE_SIZE) {
       visibleLimit.value = saved.visibleLimit
     }
@@ -117,7 +142,12 @@ const advancedFilterCount = computed(() => {
   let n = selectedTags.value.length
   if (selectedLevel.value !== '全部') n += 1
   if (selectedExam.value !== '全部') n += 1
-  if (onlyReviewed.value) n += 1
+  if (selectedType.value) n += 1
+  if (credit.value) n += 1
+  if (day.value) n += 1
+  if (period.value) n += 1
+  if (freeOnly.value) n += 1
+  if (reviewFilter.value !== 'all') n += 1
   return n
 })
 
@@ -138,7 +168,12 @@ function resetFilters() {
   selectedCollege.value = '全部'
   selectedLevel.value = '全部'
   selectedExam.value = '全部'
-  onlyReviewed.value = false
+  selectedType.value = ''
+  credit.value = ''
+  day.value = ''
+  period.value = ''
+  freeOnly.value = false
+  reviewFilter.value = 'all'
   selectedTags.value = []
   sortBy.value = 'default'
   visibleLimit.value = PAGE_SIZE
@@ -150,7 +185,12 @@ watch(
     selectedCollege,
     selectedLevel,
     selectedExam,
-    onlyReviewed,
+    selectedType,
+    credit,
+    day,
+    period,
+    freeOnly,
+    reviewFilter,
     sortBy,
     () => selectedTags.value.length,
   ],
@@ -176,34 +216,58 @@ const recentReviewedCourses = computed(() =>
   allCourses
     .filter((c) => c.reviewCount > 0)
     .sort((a, b) => {
-      if (b.updatedAt !== a.updatedAt) {
-        return b.updatedAt.localeCompare(a.updatedAt)
+      if (b.latestReviewDate !== a.latestReviewDate) {
+        return b.latestReviewDate.localeCompare(a.latestReviewDate)
       }
       return b.reviewCount - a.reviewCount
     })
     .slice(0, 4),
 )
 
-function courseHeatScore(course: CourseItem): number {
-  if (course.capacity > 0) return (course.enrolled / course.capacity) * 100
-  return course.enrolled > 0 ? Math.min(80, course.enrolled * 0.6) : 0
+const busy = computed(() => buildParsedSlotsAndConflicts(plannedList.value, allCourses).slots)
+const stalePlan = computed(() => resolvePlan(plannedList.value, allCourses).invalid.length > 0)
+
+function clashes(course: CourseItem, cls: CourseItem['schedules'][number]) {
+  return cls.sessions.some(session => {
+    const time = parseTimeSlot(session.slot)
+    const weeks = parseWeeksString(session.weeks)
+    return !time || busy.value.some(b => b.courseUrl !== course.url && b.day === time.day &&
+      b.startPeriod <= time.endPeriod && b.endPeriod >= time.startPeriod && b.weeks.some(w => weeks.includes(w)))
+  })
+}
+
+function matchingClasses(course: CourseItem) {
+  const q = searchQuery.value.trim().toLowerCase()
+  const byCode = q && course.schedules.some(cls => cls.code.toLowerCase().includes(q))
+  return course.schedules.filter(cls => {
+    if (byCode && !cls.code.toLowerCase().includes(q)) return false
+    if (freeOnly.value && clashes(course, cls)) return false
+    return cls.sessions.some(session => {
+      const t = parseTimeSlot(session.slot)
+      return t && (!day.value || t.day === Number(day.value)) &&
+        (!period.value || (t.startPeriod <= Number(period.value) && t.endPeriod >= Number(period.value)))
+    })
+  })
+}
+
+function activeClass(course: CourseItem) {
+  const items = matchingClasses(course)
+  const planned = plannedList.value.find(e => e.courseUrl === course.url)
+  if (planned) return course.schedules.find(cls => cls.code === planned.classCode)
+  return items.find(cls => cls.code === choices.value[course.url]) || items.find(cls => !clashes(course, cls)) || items[0]
 }
 
 function formatQuickSlot(course: CourseItem): string {
-  const firstCls = course.schedules?.[0]
-  if (!firstCls || firstCls.sessions.length === 0) return ''
-  if (course.schedules.length > 1) return `${course.schedules.length}个班次`
-  return firstCls.sessions
-    .map((s) => s.slot)
-    .filter(Boolean)
-    .slice(0, 2)
-    .join(' / ')
+  const cls = activeClass(course)
+  if (!cls) return isCoursePlanned(plannedList.value, course.url) ? '原班次失效，请重选' : ''
+  const times = [...new Set(cls.sessions.map(s => s.slot).filter(Boolean))]
+  return (course.schedules.length > 1 ? cls.className + ' · ' : '') + times.slice(0, 2).join(' / ') + (times.length > 2 ? '，另有 ' + (times.length - 2) + ' 个时段' : '')
 }
 
 function handleTogglePlan(event: MouseEvent, course: CourseItem) {
   event.preventDefault()
   event.stopPropagation()
-  const res = togglePlannedCourse(course)
+  const res = togglePlannedCourse(course, activeClass(course)?.code, allCourses)
   plannedList.value = res.list
 }
 
@@ -211,6 +275,10 @@ const filteredCourses = computed<CourseItem[]>(() => {
   const q = searchQuery.value.trim().toLowerCase()
 
   const list = allCourses.filter((course) => {
+    if (selectedType.value && selectedType.value !== course.courseType) return false
+    if (credit.value && Number(credit.value) !== course.creditNum) return false
+    if ((day.value || period.value || freeOnly.value) && !matchingClasses(course).length) return false
+    if (['overall', 'grading', 'workload'].includes(sortBy.value) && course.scoredReviewCount < 3) return false
     if (selectedCollege.value !== '全部' && course.college !== selectedCollege.value) {
       return false
     }
@@ -220,13 +288,15 @@ const filteredCourses = computed<CourseItem[]>(() => {
     if (selectedExam.value !== '全部' && course.examMode !== selectedExam.value) {
       return false
     }
-    if (onlyReviewed.value && course.reviewCount <= 0) return false
+    if (reviewFilter.value === 'reviewed' && course.reviewCount <= 0) return false
+    if (reviewFilter.value === 'empty' && course.reviewCount > 0) return false
     if (selectedTags.value.length > 0) {
       if (!selectedTags.value.every((tag) => course.tags.includes(tag))) return false
     }
     if (q) {
       const haystack = [
         course.title,
+        ...course.schedules.map(cls => cls.code),
         course.college,
         course.collegeShort,
         course.courseType,
@@ -268,11 +338,7 @@ const filteredCourses = computed<CourseItem[]>(() => {
   } else if (sortBy.value === 'reviews') {
     sorted.sort((a, b) => b.reviewCount - a.reviewCount || zhCompare(a, b))
   } else if (sortBy.value === 'heat_desc') {
-    sorted.sort((a, b) => {
-      const diff = courseHeatScore(b) - courseHeatScore(a)
-      if (Math.abs(diff) > 0.01) return diff
-      return b.enrolled - a.enrolled || zhCompare(a, b)
-    })
+    sorted.sort((a, b) => b.enrolled - a.enrolled || zhCompare(a, b))
   } else if (sortBy.value === 'credits_desc') {
     sorted.sort((a, b) => b.creditNum - a.creditNum || zhCompare(a, b))
   } else if (sortBy.value === 'hours_asc') {
@@ -301,7 +367,7 @@ const remainingCount = computed(() =>
 )
 
 function syncPlanned() {
-  plannedList.value = loadPlannedCourses()
+  plannedList.value = loadPlannedCourses(allCourses)
 }
 
 onMounted(() => {
@@ -321,7 +387,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="plaza-shell">
+  <main class="plaza-shell">
     <div class="plaza-container">
       <!-- 极简顶栏 -->
       <header class="plaza-head">
@@ -332,7 +398,7 @@ onBeforeUnmount(() => {
             <span>·</span>
             <a :href="withBase('/leaderboard')">{{ stats.reviewCount }} 条评价</a>
             <span>·</span>
-            <a :href="withBase('/leaderboard?tab=users')">{{ stats.userCount }} 位署名贡献者</a>
+            <a :href="withBase('/leaderboard?tab=users')">{{ stats.userCount }} 个署名昵称</a>
           </p>
         </div>
 
@@ -359,7 +425,7 @@ onBeforeUnmount(() => {
             v-model="searchQuery"
             type="search"
             class="search-input"
-            placeholder="搜课程、学院、研究所或标签"
+            placeholder="搜课程名、课程编码、学院或标签"
             aria-label="搜索课程、学院、研究所或标签"
           />
           <button
@@ -375,11 +441,11 @@ onBeforeUnmount(() => {
 
         <select v-model="sortBy" class="sort-select" aria-label="排序方式">
           <option value="default">默认排序</option>
-          <option value="overall">综合评分</option>
-          <option value="grading">给分友好</option>
-          <option value="workload">任务轻松</option>
+          <option v-if="rankReady" value="overall">综合评分</option>
+          <option v-if="rankReady" value="grading">给分友好</option>
+          <option v-if="rankReady" value="workload">任务轻松</option>
           <option value="reviews">评价最多</option>
-          <option value="heat_desc">选课热度</option>
+          <option value="heat_desc">课表人数降序</option>
           <option value="credits_desc">学分降序</option>
           <option value="hours_asc">学时升序</option>
           <option value="title_asc">名称 A–Z</option>
@@ -400,11 +466,12 @@ onBeforeUnmount(() => {
       </div>
 
       <!-- 学院胶囊 -->
-      <div class="college-tabs" role="tablist" aria-label="按学院筛选">
+      <div class="college-tabs" role="group" aria-label="按学院筛选">
         <button
           type="button"
           class="college-pill"
           :class="{ 'is-active': selectedCollege === '全部' }"
+          :aria-pressed="selectedCollege === '全部'"
           @click="selectedCollege = '全部'"
         >
           全部 <span class="pill-count">{{ allCourses.length }}</span>
@@ -415,6 +482,7 @@ onBeforeUnmount(() => {
           type="button"
           class="college-pill"
           :class="{ 'is-active': selectedCollege === col.name }"
+          :aria-pressed="selectedCollege === col.name"
           :title="col.name"
           @click="selectedCollege = col.name"
         >
@@ -425,6 +493,15 @@ onBeforeUnmount(() => {
 
       <!-- 可折叠的高级筛选抽屉（默认收起，保持首屏纯净） -->
       <div v-if="showAdvancedFilters" class="adv-panel">
+        <div class="class-filters">
+          <select v-model="selectedType" aria-label="课程类型"><option value="">全部类型</option><option v-for="t in TYPES" :key="t">{{ t }}</option></select>
+          <select v-model="credit" aria-label="学分"><option value="">全部学分</option><option v-for="n in CREDITS" :key="n" :value="String(n)">{{ n }} 学分</option></select>
+          <select v-model="day" aria-label="上课日"><option value="">全周</option><option v-for="n in 7" :key="n" :value="String(n)">{{ DAY_LABELS[n] }}</option></select>
+          <select v-model="period" aria-label="上课节次"><option value="">全部节次</option><option v-for="n in 13" :key="n" :value="String(n)">第 {{ n }} 节</option></select>
+          <label><input type="checkbox" v-model="freeOnly" /> 与有效课表无冲突</label>
+        </div>
+        <small>按所选时段查找有课的班次。无冲突检查覆盖该班整个学期。人数为原表快照，不能代表当前余位。</small>
+        <p v-if="stalePlan" role="alert">模拟课表有失效班次，暂未纳入冲突检查。</p>
         <div class="adv-row">
           <span class="adv-label">层次</span>
           <div class="adv-chips">
@@ -433,6 +510,7 @@ onBeforeUnmount(() => {
               :key="lv"
               type="button"
               class="mini-chip"
+              :aria-pressed="selectedLevel === lv"
               :class="{ 'is-on': selectedLevel === lv }"
               @click="selectedLevel = lv"
             >
@@ -447,6 +525,7 @@ onBeforeUnmount(() => {
               :key="ex"
               type="button"
               class="mini-chip"
+              :aria-pressed="selectedExam === ex"
               :class="{ 'is-on': selectedExam === ex }"
               @click="selectedExam = ex"
             >
@@ -454,18 +533,21 @@ onBeforeUnmount(() => {
             </button>
           </div>
 
-          <label class="only-rev">
-            <input v-model="onlyReviewed" type="checkbox" />
-            <span>仅看有评价</span>
-          </label>
+          <select v-model="reviewFilter" class="sort-select" aria-label="评价收录情况">
+            <option value="all">全部课程</option>
+            <option value="reviewed">已有评价</option>
+            <option value="empty">等待首评</option>
+          </select>
         </div>
 
+        <small>本学期已有 {{ reviewedCount }}/{{ allCourses.length }} 门课程收到评价，覆盖 {{ reviewedUnits }}/{{ unitCount }} 个开课单位。</small>
         <div class="adv-tags">
           <button
             v-for="tag in availableTags"
             :key="tag"
             type="button"
             class="mini-chip"
+            :aria-pressed="selectedTags.includes(tag)"
             :class="[tagTone(tag), { 'is-on': selectedTags.includes(tag) }]"
             @click="toggleTag(tag)"
           >
@@ -474,7 +556,7 @@ onBeforeUnmount(() => {
         </div>
       </div>
 
-      <!-- 最新评价与当前筛选提示合并为极细单行 -->
+      <!-- 已收录评价与当前筛选提示合并为极细单行 -->
       <div v-if="hasActiveFilter" class="status-line">
         <span>匹配 <strong>{{ filteredCourses.length }}</strong> 门</span>
         <button type="button" class="reset-link" @click="resetFilters">
@@ -483,7 +565,7 @@ onBeforeUnmount(() => {
       </div>
       <div v-else-if="recentReviewedCourses.length > 0" class="status-line">
         <div class="recent-inline">
-          <span class="recent-k">最新评价</span>
+          <span class="recent-k">已收录评价</span>
           <a
             v-for="rc in recentReviewedCourses"
             :key="rc.url"
@@ -491,17 +573,16 @@ onBeforeUnmount(() => {
             class="recent-a"
           >
             {{ rc.title }}
-            <span v-if="rc.scores" class="recent-s">★{{ rc.scores.overall.toFixed(1) }}</span>
+            <span v-if="rc.scores" class="recent-s">★{{ rc.scores.overall.toFixed(1) }}（{{ rc.scoredReviewCount }} 份）</span>
           </a>
         </div>
       </div>
 
       <!-- 极简课程卡片网格 -->
       <div v-if="visibleCourses.length > 0" class="course-grid">
-        <a
+        <article
           v-for="course in visibleCourses"
           :key="course.url"
-          :href="withBase(course.url)"
           class="course-card"
         >
           <div class="card-top">
@@ -512,16 +593,23 @@ onBeforeUnmount(() => {
                 v-if="course.capacity > 0 && course.enrolled / course.capacity >= 0.85"
                 class="badge-hot"
               >
-                热门
+                原表 {{ course.enrolled }}/{{ course.capacity }} 人
               </span>
             </div>
 
             <div v-if="course.scores" class="score-pill">
-              ★ {{ course.scores.overall.toFixed(1) }}
+              ★ {{ course.scores.overall.toFixed(1) }} · {{ course.scoredReviewCount }} 份
             </div>
           </div>
 
-          <h2 class="card-title">{{ course.title }}</h2>
+          <h2 class="card-title"><a :href="withBase(course.url)">{{ course.title }}</a></h2>
+          <select v-if="course.schedules.length > 1 && !isCoursePlanned(plannedList, course.url)" class="card-picker"
+            :aria-label="course.title + ' 选择班次'" :value="activeClass(course)?.code"
+            @change="choices[course.url] = ($event.target as HTMLSelectElement).value">
+            <option v-for="cls in matchingClasses(course)" :key="cls.code" :value="cls.code">
+              {{ cls.className }} · {{ cls.code }} · {{ clashes(course, cls) ? '有冲突' : '无冲突' }}
+            </option>
+          </select>
 
           <p class="card-meta">
             <span v-if="course.teachers.length > 0">
@@ -566,20 +654,23 @@ onBeforeUnmount(() => {
           </p>
 
           <div class="card-footer">
-            <span class="review-count">
-              {{ course.reviewCount > 0 ? `${course.reviewCount} 条评价` : '暂无评价' }}
+            <a v-if="!course.reviewCount" class="first-review" :href="withBase('/review?offering=' + encodeURIComponent(course.offeringId))"
+              :aria-label="'写首评 ' + course.title">写首评</a>
+            <span v-else class="review-count">
+              {{ course.reviewCount }} 条评价
             </span>
             <button
               v-if="course.schedules.length > 0"
               type="button"
               class="plan-mini-btn"
+              :aria-label="(isCoursePlanned(plannedList, course.url) ? '移出课表 ' : '加入课表 ') + course.title"
               :class="{ 'is-planned': isCoursePlanned(plannedList, course.url) }"
               @click="handleTogglePlan($event, course)"
             >
               {{ isCoursePlanned(plannedList, course.url) ? '✓ 已排课' : '+ 课表' }}
             </button>
           </div>
-        </a>
+        </article>
       </div>
 
       <div v-if="remainingCount > 0" class="load-more-wrap">
@@ -604,7 +695,7 @@ onBeforeUnmount(() => {
         </button>
       </div>
     </div>
-  </div>
+  </main>
 </template>
 
 <style scoped>
@@ -637,6 +728,7 @@ onBeforeUnmount(() => {
 }
 
 .plaza-meta {
+  flex-wrap: wrap;
   margin: 6px 0 0;
   display: flex;
   align-items: center;
@@ -789,7 +881,6 @@ onBeforeUnmount(() => {
 
 .pill-count {
   font-size: 12px;
-  opacity: 0.72;
   font-variant-numeric: tabular-nums;
 }
 
@@ -1146,6 +1237,10 @@ onBeforeUnmount(() => {
 }
 
 @media (max-width: 640px) {
+  .plaza-head { align-items: flex-start; gap: 6px; }
+  .plaza-meta { gap: 4px; font-size: 12px; }
+  .plaza-meta > span:nth-child(4) { display: none; }
+  .plaza-meta > a:last-child { flex-basis: 100%; }
   .plaza-shell {
     padding: 24px 14px 80px;
   }
@@ -1173,4 +1268,13 @@ onBeforeUnmount(() => {
     grid-template-columns: 1fr;
   }
 }
+.course-card { position: relative; min-width: 0; }
+.card-title a { color: inherit; }
+.card-title a::after { content: ''; position: absolute; inset: 0; }
+.card-title a:focus-visible::after { outline: 2px solid var(--vp-c-brand-1); }
+.first-review { color: var(--hias-accent-ink); text-decoration: underline; padding: 6px 0; font-size: 14px; }
+.first-review, .card-picker, .plan-mini-btn { position: relative; z-index: 1; }
+.class-filters { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.class-filters select, .card-picker { background: var(--hias-bg-card); border: 1px solid var(--hias-border); padding: 6px; border-radius: 8px; max-width: 100%; }
+.search-input::-webkit-search-cancel-button { display: none; }
 </style>

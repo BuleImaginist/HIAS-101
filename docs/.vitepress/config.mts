@@ -151,21 +151,6 @@ function generateCoursesSidebar(): DefaultTheme.SidebarItem[] {
   return sidebar
 }
 
-function findFirstLink(items: DefaultTheme.SidebarItem[]): string | null {
-  for (const item of items) {
-    if (item.link) {
-      return item.link
-    }
-    if (item.items && item.items.length > 0) {
-      const nested = findFirstLink(item.items)
-      if (nested) {
-        return nested
-      }
-    }
-  }
-  return null
-}
-
 const coursesSidebar = generateCoursesSidebar()
 
 function generateLifeSidebar(): DefaultTheme.SidebarItem[] {
@@ -239,9 +224,6 @@ const guideSidebar: DefaultTheme.SidebarItem[] = [
     ],
   },
 ]
-const firstCourseLink =
-  findFirstLink(coursesSidebar) || '/courses/00-公共课与选修课/心理学与心理健康'
-
 const escapedEmojiCodes = CUSTOM_EMOJIS.map((item) =>
   item.code.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'),
 )
@@ -270,6 +252,17 @@ const customEmojiSrcLookup = new Map(
 )
 
 export default defineConfig({
+  transformPageData(page) {
+    if (!/^courses\/[^/]+\/[^/]+\.md$/.test(page.relativePath)) return
+    const { title, term, college, credits, courseType } = page.frontmatter
+    const summary = [title || page.title, term, college, courseType, credits].filter(Boolean).join(' · ')
+    page.description = summary + '。查看上课时段、教室与同学评价，模拟选课。'
+    page.frontmatter.head = [
+      ...(page.frontmatter.head || []),
+      ['meta', { property: 'og:title', content: (title || page.title) + ' | HIAS 生存手册' }],
+      ['meta', { property: 'og:description', content: page.description }],
+    ]
+  },
   lang: 'zh-CN',
   title: 'HIAS 生存手册',
   description: '国科大杭州高等研究院（非官方）学生选课经验参考与校园办事共建手册',
@@ -319,7 +312,7 @@ export default defineConfig({
         activeMatch: '^/(courses|leaderboard|review|user)',
         items: [
           { text: '课程大舞台', link: '/courses/' },
-          { text: '课程目录', link: firstCourseLink },
+          { text: '课程目录', link: '/courses/' },
           { text: '排行榜', link: '/leaderboard' },
         ],
       },

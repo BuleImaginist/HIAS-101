@@ -139,13 +139,13 @@ onBeforeUnmount(() => {
           <div class="rules-badge">
             {{ step === 1 ? 'HIAS 生存手册 · 欢迎' : 'HIAS 生存手册 · 社区公约' }}
           </div>
-          <div class="step-indicator" role="tablist" aria-label="弹窗页码">
+          <div class="step-indicator" role="group" aria-label="弹窗页码">
             <button
               type="button"
               class="step-dot"
               :class="{ 'is-active': step === 1 }"
               aria-label="第 1 页：简介"
-              :aria-selected="step === 1"
+              :aria-pressed="step === 1"
               @click="goToStep(1)"
             />
             <button
@@ -153,7 +153,7 @@ onBeforeUnmount(() => {
               class="step-dot"
               :class="{ 'is-active': step === 2 }"
               aria-label="第 2 页：社区公约"
-              :aria-selected="step === 2"
+              :aria-pressed="step === 2"
               @click="goToStep(2)"
             />
             <span class="step-fraction">{{ step }} / 2</span>

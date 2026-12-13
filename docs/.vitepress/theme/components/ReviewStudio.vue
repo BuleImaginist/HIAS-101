@@ -1,14 +1,16 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
+import { validTeacher, validTerm } from '../../data/submission-fields'
+import { useStudioDraft } from '../../data/studio-draft'
 import { withBase } from 'vitepress'
-import { data as existingCourses } from '../../data/courses.data'
+import { data as existingCourses } from '../../data/catalog.data'
 import { SITE_CONFIG } from '../../data/site-config'
 import {
   FIELD_LIMITS,
   moderateFields,
 } from '../../data/content-moderation'
 import {
-  buildCourseGitHubEditUrl,
+  buildRepoFileEditUrl,
   buildPrefilledGitHubIssueUrl,
   buildReviewMailtoUrl,
   formatMarkdownReview,
@@ -22,7 +24,7 @@ import { saveLocalReviewPreview } from '../../data/review-leaderboard-store'
 import RichTextEditor from './RichTextEditor.vue'
 import FormattedRichText from './FormattedRichText.vue'
 import RichEmojiText from './RichEmojiText.vue'
-import type { CourseScores, GradeBandKey, ReviewSubmissionPayload } from '../../data/schema'
+import type { CourseScores, ReviewSubmissionPayload } from '../../data/schema'
 
 const LEGACY_DRAFT_KEY = 'hias-course-review-draft-v4'
 const DRAFT_KEY = 'hias-course-review-draft-v5'
@@ -54,7 +56,6 @@ const form = reactive<Omit<ReviewSubmissionPayload, 'scores'> & { scores: Course
   teacher: existingCourses[0]?.teachers.join('、') || '',
   term: SITE_CONFIG.termPresets[0],
   scores: emptyScores(),
-  gradeBand: '',
   tags: [],
   attendanceAndWorkload: '',
   examAndGrading: '',
@@ -70,11 +71,14 @@ const agreed = ref(false)
 const restoredLegacyDefaults = ref(false)
 const showPreview = ref(false)
 const previewTab = ref<'rendered' | 'plain' | 'markdown'>('rendered')
-const copyStatus = ref('')
+const { read, write, storageWarning, copyText: copy, manualCopy, copyStatus } = useStudioDraft()
+let activeKey = ''
+let restoring = false
 const previewSaved = ref(false)
 const isSubmittingWebhook = ref(false)
 const webhookResult = ref<{ ok: boolean; message: string; issueUrl?: string } | null>(null)
-const suppressAutoSelect = ref(false)
+const lastTarget = 'hias-course-review-last-v6'
+const selectedOffering = ref(existingCourses[0]?.offeringId || '')
 const takeawaysEditorRef = ref<InstanceType<typeof RichTextEditor> | null>(null)
 
 const hasWebhook = computed(() => isWebhookSubmissionEnabled())
@@ -105,7 +109,7 @@ const filteredCourses = computed(() => {
 })
 
 const selectedCourseObj = computed(
-  () => existingCourses.find((c) => c.title === form.courseTitle) || null,
+  () => existingCourses.find((c) => c.offeringId === selectedOffering.value) || null,
 )
 
 const activeTagCategory = computed(
@@ -184,7 +188,11 @@ const validationError = computed(() => {
   if (!moderationResult.value.ok) {
     return moderationResult.value.message || '内容未通过社区安全审核，请修改后重试'
   }
-  if (!form.courseTitle.trim()) return '请从 26 秋课程列表中选择要评价的课程'
+  if (!filteredCourses.value.some(c => c.url === selectedCourseObj.value?.url)) return '请从筛选结果中选择课程，或清空筛选条件。'
+  if (!validTeacher(form.teacher.trim().toUpperCase())) return '教师仅填写拼音首字母，多人用顿号隔开。'
+  if (form.term === '自定义' && !customTerm.value.trim()) return '请填写自定义学期。'
+  if (!validTerm(effectiveTerm.value)) return '学期不能包含括号、竖线或标题符号。'
+  if (!form.courseTitle.trim()) return '请从课程列表中选择要评价的课程'
   if (form.takeawaysAndTips.trim().length < 10) {
     return '请在「课程收获与避雷建议」中至少填写 10 个字'
   }
@@ -204,27 +212,90 @@ const reviewMailtoUrl = computed(() =>
 const prefilledIssueUrl = computed(() =>
   buildPrefilledGitHubIssueUrl(normalizedPayload.value),
 )
-const courseEditPrUrl = computed(() =>
-  buildCourseGitHubEditUrl(form.college, form.courseTitle),
-)
+const courseEditPrUrl = computed(() => {
+  const url = selectedCourseObj.value?.url
+  return url ? buildRepoFileEditUrl('docs' + decodeURIComponent(url).replace(/\.html$/, '') + '.md') : undefined
+})
 
-function selectExistingCourse(title: string) {
-  form.courseTitle = title
-  const found = existingCourses.find((c) => c.title === title)
-  if (found) {
-    form.college = found.college
-    form.courseType = found.courseType
-    form.credits = found.credits
-    form.teacher = found.teachers.join('、')
-  }
+function persist() {
+  write(activeKey, { ...form, offeringId: selectedOffering.value, draftVersion: 2, reviewId: reviewId.value, customTerm: customTerm.value })
+  write(lastTarget, selectedOffering.value)
 }
 
-watch(filteredCourses, (list) => {
-  if (suppressAutoSelect.value) return
-  if (list.length > 0 && !list.some((c) => c.title === form.courseTitle)) {
-    selectExistingCourse(list[0].title)
+function selectExistingCourse(url: string, clear = false) {
+  const course = existingCourses.find(c => c.url === url)
+  if (!course) return
+  restoring = true
+  selectedOffering.value = course.offeringId
+  activeKey = 'hias-course-review-draft-v7:' + course.offeringId
+  const current = read(activeKey)
+  const old = course.originalUrl ? [read('hias-course-review-draft-v6:' + course.originalUrl), read(DRAFT_KEY), read(LEGACY_DRAFT_KEY)] : []
+  const draft = clear ? null : current?.offeringId === course.offeringId ? current
+    : old.find(v => v?.courseTitle === course.title && v.college === course.college)
+  const field = (key: string, fallback = '') => typeof draft?.[key] === 'string' ? draft[key] : fallback
+  reviewId.value = draft?.draftVersion === 2 && /^r-[a-zA-Z0-9_-]+$/.test(field('reviewId')) ? draft.reviewId : newReviewId()
+  const scores = emptyScores()
+  for (const key of Object.keys(scores) as (keyof CourseScores)[]) {
+    const score = draft?.scores?.[key]
+    if (Number.isInteger(score) && score >= 1 && score <= 5) scores[key] = score
   }
-})
+  const tags = Array.isArray(draft?.tags) ? draft.tags.filter((t: unknown) => typeof t === 'string').slice(0, MAX_TAGS) : []
+  restoredLegacyDefaults.value = Boolean(draft && draft.draftVersion !== 2)
+  Object.assign(form, {
+    courseTitle: course.title, college: course.college, courseType: course.courseType, credits: course.credits,
+    teacher: field('teacher', course.teachers.join('、')),
+    term: (SITE_CONFIG.termPresets as readonly string[]).includes(field('term')) || field('term') === '自定义' ? draft.term : course.term,
+    attendanceAndWorkload: field('attendanceAndWorkload'), examAndGrading: field('examAndGrading'),
+    takeawaysAndTips: field('takeawaysAndTips'), recommendedFor: field('recommendedFor'), nickname: field('nickname'),
+    includeInLeaderboard: !restoredLegacyDefaults.value && draft?.includeInLeaderboard === true,
+    scores: restoredLegacyDefaults.value && Object.values(scores).every(v => v === 4) ? emptyScores() : scores,
+    tags: restoredLegacyDefaults.value && tags.length === 1 && tags[0] === '给分奶妈' ? [] : tags, honeypot: '',
+  })
+  customTerm.value = field('customTerm')
+  agreed.value = showPreview.value = previewSaved.value = false
+  copyStatus.value = manualCopy.value = ''
+  webhookResult.value = null
+  restoring = false
+  if (draft || clear) persist()
+  else write(lastTarget, selectedOffering.value)
+}
+
+function clearDraft() {
+  selectExistingCourse(selectedCourseObj.value?.url || '', true)
+  copyStatus.value = '已清空本课程草稿'
+}
+
+function syncFromUrlQuery() {
+  const params = new URLSearchParams(location.search)
+  const title = params.get('course')
+  const college = params.get('college')
+  const previous = read(lastTarget)
+  const legacy = read(DRAFT_KEY) || read(LEGACY_DRAFT_KEY)
+  const id = params.get('offering')
+  const candidates = existingCourses.filter(c => (!title || c.title === title) && (!college || c.college === college))
+  const course = id ? existingCourses.find(c => c.offeringId === id)
+    : title || college ? (candidates.length === 1 ? candidates[0] : undefined)
+    : existingCourses.find(c => c.offeringId === previous || c.url === previous) ||
+      existingCourses.find(c => c.originalUrl && c.title === legacy?.courseTitle && c.college === legacy?.college)
+  if ((id || title || college) && !course) {
+    activeKey = ''
+    selectedOffering.value = ''
+    restoring = true
+    form.courseTitle = form.nickname = form.takeawaysAndTips = form.attendanceAndWorkload = ''
+    form.examAndGrading = form.recommendedFor = form.teacher = ''
+    form.tags = []
+    form.scores = emptyScores()
+    agreed.value = showPreview.value = form.includeInLeaderboard = false
+    manualCopy.value = copyStatus.value = ''
+    restoring = false
+    filterCollege.value = '全部'
+    courseSearch.value = title || ''
+    return
+  }
+  filterCollege.value = college && course ? course.college : '全部'
+  courseSearch.value = ''
+  selectExistingCourse((course || existingCourses[0])?.url)
+}
 
 async function handleWebhookSubmit() {
   if (validationError.value || isSubmittingWebhook.value) return
@@ -234,7 +305,7 @@ async function handleWebhookSubmit() {
   webhookResult.value = res
   isSubmittingWebhook.value = false
   if (res.ok) {
-    clearDraft(true)
+    clearDraft()
   }
 }
 
@@ -275,12 +346,12 @@ function handleSaveLocalPreview() {
   const saved = saveLocalReviewPreview({
     courseTitle: selectedCourseObj.value.title,
     courseUrl: selectedCourseObj.value.url,
+    offeringId: selectedCourseObj.value.offeringId,
     college: selectedCourseObj.value.college,
     collegeShort: selectedCourseObj.value.collegeShort,
     term: effectiveTerm.value,
     teacher: form.teacher.trim().toUpperCase(),
     scores: normalizedPayload.value.scores,
-    gradeBand: form.gradeBand,
     tags: [...form.tags],
     attendance: form.attendanceAndWorkload,
     grading: form.examAndGrading,
@@ -299,125 +370,22 @@ function handleSaveLocalPreview() {
 }
 
 async function copyText(text: string, successLabel: string) {
-  if (validationError.value) return
-  try {
-    await navigator.clipboard.writeText(text)
-    copyStatus.value = successLabel
-  } catch {
-    const textarea = document.createElement('textarea')
-    textarea.value = text
-    textarea.style.position = 'fixed'
-    textarea.style.opacity = '0'
-    document.body.appendChild(textarea)
-    textarea.select()
-    document.execCommand('copy')
-    document.body.removeChild(textarea)
-    copyStatus.value = successLabel
-  }
-  window.setTimeout(() => {
-    copyStatus.value = ''
-  }, 5500)
+  if (validationError.value) return false
+  return copy(text, successLabel)
 }
 
 async function handleCopyAndOpenSurvey() {
   if (validationError.value) return
-  await copyText(plainPreview.value, '已复制整理好的评课卡片，正在打开腾讯文档问卷…')
-  if (surveyUrl.value) {
+  const copied = await copyText(plainPreview.value, '已复制整理好的评课卡片，正在打开腾讯文档问卷…')
+  if (copied && surveyUrl.value) {
     window.open(surveyUrl.value, '_blank', 'noopener')
   }
 }
 
-function clearDraft(resetFields = true) {
-  try {
-    localStorage.removeItem(DRAFT_KEY)
-    localStorage.removeItem(LEGACY_DRAFT_KEY)
-  } catch {
-    // ignore
-  }
-  if (resetFields) {
-    form.attendanceAndWorkload = ''
-    form.examAndGrading = ''
-    form.takeawaysAndTips = ''
-    form.recommendedFor = ''
-    form.gradeBand = ''
-    form.tags = []
-    form.scores = emptyScores()
-    form.includeInLeaderboard = false
-    form.nickname = ''
-    agreed.value = false
-    restoredLegacyDefaults.value = false
-    reviewId.value = newReviewId()
-    previewSaved.value = false
-    copyStatus.value = '已清空草稿'
-    window.setTimeout(() => {
-      copyStatus.value = ''
-    }, 2000)
-  }
-}
-
-function syncFromUrlQuery() {
-  if (typeof window === 'undefined') return
-  const params = new URLSearchParams(window.location.search)
-  const qCourse = params.get('course')
-  const qCollege = params.get('college')
-
-  suppressAutoSelect.value = true
-  if (qCollege && SITE_CONFIG.colleges.some((c) => c.name === qCollege)) {
-    filterCollege.value = qCollege
-  }
-
-  if (qCourse) {
-    const found = existingCourses.find((c) => c.title === qCourse)
-    if (found) {
-      filterCollege.value = found.college
-      courseSearch.value = ''
-      selectExistingCourse(found.title)
-    }
-  }
-  window.setTimeout(() => {
-    suppressAutoSelect.value = false
-  }, 0)
-}
-
 onMounted(() => {
-  reviewId.value = newReviewId()
-  try {
-    const saved = localStorage.getItem(DRAFT_KEY) ?? localStorage.getItem(LEGACY_DRAFT_KEY)
-    if (saved) {
-      const parsed = JSON.parse(saved)
-      if (parsed && typeof parsed === 'object') {
-        const { draftVersion, reviewId: savedId, ...draft } = parsed
-        Object.assign(form, draft)
-        if (draftVersion === 2 && typeof savedId === 'string' && /^r-[a-zA-Z0-9_-]+$/.test(savedId)) reviewId.value = savedId
-        if (!draft.scores || typeof draft.scores !== 'object') form.scores = emptyScores()
-        if (!Array.isArray(draft.tags)) form.tags = []
-        if (draftVersion !== 2) {
-          restoredLegacyDefaults.value = true
-          form.includeInLeaderboard = false
-          if (selectedScores.value.every((v) => v === 4)) form.scores = emptyScores()
-          if (form.tags.length === 1 && form.tags[0] === '给分奶妈') form.tags = []
-        }
-        form.mode = 'append'
-        if (
-          form.term !== '自定义' &&
-          !(SITE_CONFIG.termPresets as readonly string[]).includes(form.term)
-        ) {
-          form.term = SITE_CONFIG.termPresets[0]
-        }
-        if (!existingCourses.some((c) => c.title === form.courseTitle) && existingCourses[0]) {
-          selectExistingCourse(existingCourses[0].title)
-        }
-      }
-    }
-  } catch {
-    // ignore
-  }
-
   syncFromUrlQuery()
-  if (typeof window !== 'undefined') {
-    window.addEventListener('hias-route-changed', syncFromUrlQuery)
-    window.addEventListener('popstate', syncFromUrlQuery)
-  }
+  window.addEventListener('hias-route-changed', syncFromUrlQuery)
+  window.addEventListener('popstate', syncFromUrlQuery)
 })
 
 onBeforeUnmount(() => {
@@ -427,22 +395,15 @@ onBeforeUnmount(() => {
   }
 })
 
-watch(
-  () => ({ ...form, scores: { ...form.scores }, tags: [...form.tags] }),
-  (val) => {
-    if (typeof window === 'undefined') return
-    try {
-      localStorage.setItem(DRAFT_KEY, JSON.stringify({ ...val, draftVersion: 2, reviewId: reviewId.value }))
-    } catch {
-      // ignore
-    }
-  },
-  { deep: true },
-)
+watch([form, customTerm], () => {
+  if (restoring || !activeKey) return
+  manualCopy.value = copyStatus.value = ''
+  persist()
+}, { deep: true, flush: 'sync' })
 </script>
 
 <template>
-  <div class="studio-shell">
+  <main class="studio-shell">
     <div class="studio-container">
       <header class="studio-header">
         <div class="studio-top-nav">
@@ -451,6 +412,7 @@ watch(
         </div>
         <h1>写课程评价</h1>
       </header>
+      <p v-if="storageWarning" role="alert">{{ storageWarning }}</p>
 
       <!-- Step 1 -->
       <section class="studio-card">
@@ -500,26 +462,27 @@ watch(
           </label>
           <select
             id="existing-course"
-            :value="form.courseTitle"
+            :value="filteredCourses.some(c => c.url === selectedCourseObj?.url) ? selectedCourseObj?.url : ''"
             class="field-input"
             :disabled="filteredCourses.length === 0"
             @change="selectExistingCourse(($event.target as HTMLSelectElement).value)"
           >
-            <option v-if="filteredCourses.length === 0" value="">
+            <option v-if="filteredCourses.length && !filteredCourses.some(c => c.url === selectedCourseObj?.url)" disabled value="">请选择匹配课程</option>
+            <option v-if="filteredCourses.length === 0"  value="">
               未找到匹配课程，请清空上方筛选词
             </option>
             <option
               v-for="item in filteredCourses"
               :key="item.url"
-              :value="item.title"
+              :value="item.url"
             >
-              [{{ item.collegeShort }}] {{ item.title }}
+              [{{ item.collegeShort }} · {{ item.term }}] {{ item.title }}
             </option>
           </select>
         </div>
 
         <div v-if="selectedCourseObj" class="selected-meta">
-          <span>{{ selectedCourseObj.college }}</span>
+          <strong>当前草稿 · {{ form.courseTitle }}</strong><span>{{ selectedCourseObj.college }}</span>
           <span>·</span>
           <span>{{ selectedCourseObj.courseType }}</span>
           <span v-if="selectedCourseObj.credits">· {{ selectedCourseObj.credits }}</span>
@@ -552,6 +515,7 @@ watch(
                 type="button"
                 class="choice-chip"
                 :class="{ 'is-selected': form.term === t }"
+                :aria-pressed="form.term === t"
                 @click="form.term = t"
               >
                 {{ t }}
@@ -560,6 +524,7 @@ watch(
                 type="button"
                 class="choice-chip"
                 :class="{ 'is-selected': form.term === '自定义' }"
+                :aria-pressed="form.term === '自定义'"
                 @click="form.term = '自定义'"
               >
                 自定义
@@ -577,11 +542,11 @@ watch(
         </div>
       </section>
 
-      <!-- Step 2: 评分 + 匿名成绩区间 + 8 大类全面标签 -->
+      <!-- Step 2: 评分 + 8 大类全面标签 -->
       <section class="studio-card">
         <div class="step-heading">
           <span class="step-badge">02</span>
-          <h2>评分、成绩区间与标签（选填）</h2>
+          <h2>评分与标签（选填）</h2>
         </div>
 
         <p v-if="restoredLegacyDefaults" class="rating-hint">已恢复旧草稿的文字。与旧版预填相同的评分和标签，请按你的体验重新选择。</p>
@@ -617,32 +582,7 @@ watch(
 
         <button v-if="selectedScores.some(v => v > 0)" type="button" class="back-link" @click="form.scores = emptyScores()">清除评分</button>
 
-        <div class="grade-section">
-          <div class="tag-group-label">
-            匿名成绩区间（选填，聚合展示避免少量评价偏差）
-          </div>
-          <div class="chip-row">
-            <button
-              type="button"
-              class="choice-chip"
-              :class="{ 'is-selected': form.gradeBand === '' }"
-              @click="form.gradeBand = ''"
-            >
-              暂不透露
-            </button>
-            <button
-              v-for="g in SITE_CONFIG.gradeBands"
-              :key="g.key"
-              type="button"
-              class="choice-chip"
-              :class="{ 'is-selected': form.gradeBand === g.key }"
-              @click="form.gradeBand = g.key as GradeBandKey"
-            >
-              {{ g.label }}
-            </button>
-          </div>
-        </div>
-
+        <p>请勿填写个人成绩、真实姓名、学号或联系方式。</p>
         <div class="tag-studio">
           <div class="label-row">
             <div class="tag-group-label">
@@ -663,13 +603,14 @@ watch(
             </button>
           </div>
 
-          <div class="tag-cat-tabs" role="tablist" aria-label="标签分类">
+          <div class="tag-cat-tabs" role="group" aria-label="标签分类">
             <button
               v-for="cat in SITE_CONFIG.tagCategories"
               :key="cat.id"
               type="button"
               class="cat-tab-btn"
               :class="{ 'is-active': activeTagCatId === cat.id }"
+              :aria-pressed="activeTagCatId === cat.id"
               @click="activeTagCatId = cat.id"
             >
               <span>{{ cat.shortName }}</span>
@@ -696,6 +637,7 @@ watch(
                   type="button"
                   class="choice-chip"
                   :class="{ 'is-selected': form.tags.includes(tag) }"
+                  :aria-pressed="form.tags.includes(tag)"
                   :disabled="!form.tags.includes(tag) && form.tags.length >= MAX_TAGS"
                   @click="toggleTag(tag)"
                 >
@@ -869,7 +811,10 @@ watch(
           {{ validationError }}
         </div>
 
-        <div v-if="copyStatus" class="feedback-box is-ok">
+        <label v-if="manualCopy" role="alert">浏览器未允许复制，请全选下方文字手动复制。
+          <textarea class="field-input" readonly :value="manualCopy" rows="6" @focus="($event.target as HTMLTextAreaElement).select()" />
+        </label>
+        <div role="status" v-if="copyStatus" class="feedback-box is-ok">
           <div>{{ copyStatus }}</div>
           <div v-if="previewSaved && selectedCourseObj" class="feedback-links-row">
             <a :href="withBase(selectedCourseObj.url)" class="feedback-link">
@@ -929,6 +874,7 @@ watch(
 
           <a
             v-if="submissionEmail"
+            :aria-disabled="!!validationError"
             :href="validationError ? undefined : reviewMailtoUrl"
             class="hias-btn channel-btn"
             :class="[
@@ -954,6 +900,7 @@ watch(
           </button>
 
           <a
+            :aria-disabled="!!validationError"
             :href="validationError ? undefined : prefilledIssueUrl"
             target="_blank"
             rel="noopener"
@@ -1009,7 +956,7 @@ watch(
           <button
             type="button"
             class="clear-draft-btn"
-            @click="clearDraft(true)"
+            @click="clearDraft()"
           >
             清空草稿
           </button>
@@ -1021,6 +968,7 @@ watch(
               type="button"
               class="preview-tab"
               :class="{ 'is-active': previewTab === 'rendered' }"
+              :aria-pressed="previewTab === 'rendered'"
               @click="previewTab = 'rendered'"
             >
               排版预览
@@ -1029,6 +977,7 @@ watch(
               type="button"
               class="preview-tab"
               :class="{ 'is-active': previewTab === 'plain' }"
+              :aria-pressed="previewTab === 'plain'"
               @click="previewTab = 'plain'"
             >
               易读卡片文本（问卷用）
@@ -1037,6 +986,7 @@ watch(
               type="button"
               class="preview-tab"
               :class="{ 'is-active': previewTab === 'markdown' }"
+              :aria-pressed="previewTab === 'markdown'"
               @click="previewTab = 'markdown'"
             >
               标准 Markdown（PR 用）
@@ -1055,7 +1005,7 @@ watch(
         </div>
       </section>
     </div>
-  </div>
+  </main>
 </template>
 
 <style scoped>
@@ -1339,13 +1289,6 @@ watch(
   color: var(--hias-star);
   margin-left: 8px;
   white-space: nowrap;
-}
-
-.grade-section {
-  padding: 16px;
-  border-radius: var(--hias-radius-md);
-  background: var(--hias-bg-surface);
-  margin-bottom: 20px;
 }
 
 .tag-group-label {
@@ -1653,7 +1596,10 @@ watch(
 
 .is-disabled-link {
   pointer-events: none;
-  opacity: 0.4;
+  color: var(--hias-text-3);
+  background: var(--hias-bg-surface);
+  border-style: dashed;
+  opacity: 1;
 }
 
 .emoji-row {

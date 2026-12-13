@@ -8,6 +8,7 @@ export default {
   extends: DefaultTheme,
   Layout,
   enhanceApp({ app, router }) {
+    app.component('BrowserData', defineAsyncComponent(() => import('./components/BrowserData.vue')))
     app.component('HomeLanding', defineAsyncComponent(() => import('./components/HomeLanding.vue')))
     app.component('CoursePlaza', defineAsyncComponent(() => import('./components/CoursePlaza.vue')))
     app.component('ReviewStudio', defineAsyncComponent(() => import('./components/ReviewStudio.vue')))

@@ -61,12 +61,7 @@ function readLocalMap<T>(key: string): Record<string, T> {
 }
 
 function writeLocalMap<T>(key: string, data: Record<string, T>): void {
-  if (typeof window === 'undefined') return
-  try {
-    localStorage.setItem(key, JSON.stringify(data))
-  } catch {
-    // ignore
-  }
+  localStorage.setItem(key, JSON.stringify(data))
 }
 
 export function loadThreadReactions(threadId: string): {
@@ -257,7 +252,11 @@ export async function postThreadComment(
   const allComments = readLocalMap<ReviewComment[]>(COMMENTS_STORAGE_KEY)
   const existing = allComments[threadId] || []
   allComments[threadId] = [...existing, newComment]
-  writeLocalMap(COMMENTS_STORAGE_KEY, allComments)
+  try {
+    writeLocalMap(COMMENTS_STORAGE_KEY, allComments)
+  } catch {
+    return { ok: false, error: '本机保存失败，请复制内容备份，或检查浏览器存储权限。', isCloud: false }
+  }
 
   return { ok: true, comment: newComment, isCloud: false }
 }

@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
+import { currentMonth, validMonth } from '../../data/submission-fields'
+import { useStudioDraft } from '../../data/studio-draft'
 import { withBase } from 'vitepress'
 import { data as existingGuides } from '../../data/life.data'
 import { SITE_CONFIG } from '../../data/site-config'
@@ -34,7 +36,9 @@ const form = reactive<LifeGuideSubmissionPayload>({
 const agreed = ref(false)
 const showPreview = ref(false)
 const previewTab = ref<'rendered' | 'plain' | 'markdown'>('rendered')
-const copyStatus = ref('')
+const { read, write, storageWarning, copyText: copy, manualCopy, copyStatus } = useStudioDraft()
+let activeKey = ''
+let restoring = false
 
 const submissionEmail = computed(() => getSubmissionEmail())
 const surveyUrl = computed(() => getLifeSurveyUrl())
@@ -45,22 +49,42 @@ const matchedExistingGuide = computed(
     existingGuides.find((g) => g.title.trim() === form.title.trim()) || null,
 )
 
-function applyGuideByTitle(title: string) {
-  form.title = title
-  const found = existingGuides.find((g) => g.title === title)
-  if (!found) {
-    form.targetRepoPath = ''
-    return
-  }
-  form.targetRepoPath = found.repoPath
-  if (!form.logistics.trim() && found.logistics) {
-    form.logistics = found.logistics
-  }
+const lastTarget = 'hias-life-guide-last-v4'
+function persist() {
+  write(activeKey, form)
+  write(lastTarget, { mode: form.mode, title: form.title })
+}
+
+function loadGuide(mode: 'new' | 'update', title = '', clear = false) {
+  restoring = true
+  const guide = mode === 'update' ? existingGuides.find(g => g.title === title) : null
+  activeKey = mode === 'new' ? 'hias-life-guide-draft-v4:new' : guide ? 'hias-life-guide-draft-v4:' + guide.repoPath : ''
+  const draft = clear || !activeKey ? null : [read(activeKey), read(DRAFT_KEY)].find(v => v?.mode === mode &&
+    (mode === 'new' || (v.title === title && (!v.targetRepoPath || v.targetRepoPath === guide?.repoPath))))
+  const field = (key: string) => typeof draft?.[key] === 'string' ? draft[key] : ''
+  Object.assign(form, { mode, title: mode === 'new' ? field('title') : guide?.title || '',
+    targetRepoPath: guide?.repoPath || '', logistics: draft ? field('logistics') : guide?.logistics || '',
+    details: field('details'), nickname: field('nickname'), verifiedMonth: field('verifiedMonth') })
+  agreed.value = showPreview.value = false
+  copyStatus.value = manualCopy.value = ''
+  restoring = false
+  if (activeKey) persist()
 }
 
 function switchMode(mode: 'new' | 'update') {
-  form.mode = mode
-  if (mode === 'new') form.targetRepoPath = ''
+  if (mode !== form.mode) loadGuide(mode)
+}
+
+function clearDraft() {
+  loadGuide(form.mode, form.title, true)
+  copyStatus.value = '已清空当前草稿'
+}
+
+function syncFromUrlQuery() {
+  const params = new URLSearchParams(location.search)
+  const last = read(lastTarget) || read(DRAFT_KEY)
+  const mode = params.get('mode') || last?.mode
+  loadGuide(mode === 'update' ? 'update' : 'new', params.get('mode') ? params.get('guide') || '' : last?.title)
 }
 
 const moderationResult = computed(() =>
@@ -72,17 +96,14 @@ const moderationResult = computed(() =>
   ]),
 )
 
-function currentMonth() {
-  const now = new Date()
-  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`
-}
-
 const validationError = computed(() => {
   if (!moderationResult.value.ok) {
     return moderationResult.value.message || '内容未通过安全审核'
   }
+  if (form.mode === 'update' && !matchedExistingGuide.value) return '请选择要更新的指南。'
+  if (form.mode === 'new' && matchedExistingGuide.value) return '已有同名指南，请切换到更新模式。'
   if (!form.title.trim()) return '请填写办事主题'
-  if (form.verifiedMonth && (!/^\d{4}-(0[1-9]|1[0-2])$/.test(form.verifiedMonth) || form.verifiedMonth > currentMonth())) return '实测月份须为本月或更早的月份。'
+  if (!validMonth(form.verifiedMonth || '')) return '实测月份须为本月或更早的月份。'
   if (form.details.trim().length < 8) return '请在详细说明中至少填写 8 个字'
   if (!agreed.value) return '请勾选底部的社区公约确认'
   return ''
@@ -111,84 +132,22 @@ const directEditPrUrl = computed(() => {
 })
 
 async function copyText(text: string, successLabel: string) {
-  if (validationError.value) return
-  try {
-    await navigator.clipboard.writeText(text)
-    copyStatus.value = successLabel
-  } catch {
-    const textarea = document.createElement('textarea')
-    textarea.value = text
-    textarea.style.position = 'fixed'
-    textarea.style.opacity = '0'
-    document.body.appendChild(textarea)
-    textarea.select()
-    document.execCommand('copy')
-    document.body.removeChild(textarea)
-    copyStatus.value = successLabel
-  }
-  window.setTimeout(() => {
-    copyStatus.value = ''
-  }, 4500)
+  if (validationError.value) return false
+  return copy(text, successLabel)
 }
 
 async function handleCopyAndOpenSurvey() {
   if (validationError.value) return
-  await copyText(plainPreview.value, '已复制卡片，正在打开腾讯文档问卷…')
-  if (surveyUrl.value) {
+  const copied = await copyText(plainPreview.value, '已复制卡片，正在打开腾讯文档问卷…')
+  if (copied && surveyUrl.value) {
     window.open(surveyUrl.value, '_blank', 'noopener')
   }
 }
 
-function clearDraft() {
-  try {
-    localStorage.removeItem(DRAFT_KEY)
-  } catch {
-    // ignore
-  }
-  form.title = ''
-  form.logistics = ''
-  form.details = ''
-  form.verifiedMonth = ''
-  form.nickname = ''
-  agreed.value = false
-  form.targetRepoPath = ''
-  copyStatus.value = '已清空草稿'
-  window.setTimeout(() => {
-    copyStatus.value = ''
-  }, 2000)
-}
-
-function syncFromUrlQuery() {
-  if (typeof window === 'undefined') return
-  const params = new URLSearchParams(window.location.search)
-  const qMode = params.get('mode')
-  const qGuide = params.get('guide')
-
-  if (qMode === 'update') {
-    form.mode = 'update'
-    if (qGuide) applyGuideByTitle(qGuide)
-  } else if (qMode === 'new') {
-    form.mode = 'new'
-    form.targetRepoPath = ''
-  }
-}
-
 onMounted(() => {
-  try {
-    const saved = localStorage.getItem(DRAFT_KEY)
-    if (saved) {
-      const parsed = JSON.parse(saved)
-      if (parsed && typeof parsed === 'object') Object.assign(form, parsed)
-    }
-  } catch {
-    // ignore
-  }
-
   syncFromUrlQuery()
-  if (typeof window !== 'undefined') {
-    window.addEventListener('hias-route-changed', syncFromUrlQuery)
-    window.addEventListener('popstate', syncFromUrlQuery)
-  }
+  window.addEventListener('hias-route-changed', syncFromUrlQuery)
+  window.addEventListener('popstate', syncFromUrlQuery)
 })
 
 onBeforeUnmount(() => {
@@ -198,22 +157,15 @@ onBeforeUnmount(() => {
   }
 })
 
-watch(
-  () => ({ ...form }),
-  (val) => {
-    if (typeof window === 'undefined') return
-    try {
-      localStorage.setItem(DRAFT_KEY, JSON.stringify(val))
-    } catch {
-      // ignore
-    }
-  },
-  { deep: true },
-)
+watch(form, () => {
+  if (restoring || !activeKey) return
+  manualCopy.value = copyStatus.value = ''
+  persist()
+}, { deep: true, flush: 'sync' })
 </script>
 
 <template>
-  <div class="studio-shell">
+  <main class="studio-shell">
     <div class="studio-container">
       <div class="top-row">
         <a :href="withBase('/life/')" class="back-link">← 办事指南</a>
@@ -222,11 +174,12 @@ watch(
 
       <header class="studio-header">
         <h1>投稿办事指南</h1>
-        <div class="mode-switch" role="tablist" aria-label="投稿模式">
+        <div class="mode-switch" role="group" aria-label="投稿模式">
           <button
             type="button"
             class="mode-btn"
             :class="{ 'is-active': form.mode === 'new' }"
+            :aria-pressed="form.mode === 'new'"
             @click="switchMode('new')"
           >
             新写指南
@@ -235,12 +188,14 @@ watch(
             type="button"
             class="mode-btn"
             :class="{ 'is-active': form.mode === 'update' }"
+            :aria-pressed="form.mode === 'update'"
             @click="switchMode('update')"
           >
             补充 / 纠错
           </button>
         </div>
       </header>
+      <p v-if="storageWarning" role="alert">{{ storageWarning }}</p>
 
       <!-- 1. 自由填写办事主题 / 2. 办事地点、时间、材料 / 3. 详细说明 -->
       <section class="studio-card">
@@ -249,7 +204,12 @@ watch(
             <label class="field-label" for="guide-title">办事主题 *</label>
             <span class="char-counter">{{ form.title.length }} / 40</span>
           </div>
-          <input
+          <select v-if="form.mode === 'update'" id="guide-title" class="field-input" :value="form.title"
+            @change="loadGuide('update', ($event.target as HTMLSelectElement).value)">
+            <option value="" disabled>请选择已有指南</option>
+            <option v-for="guide in existingGuides" :key="guide.repoPath" :value="guide.title">{{ guide.title }}</option>
+          </select>
+          <input v-else
             id="guide-title"
             v-model="form.title"
             type="text"
@@ -259,7 +219,7 @@ watch(
           />
         </div>
 
-        <div class="field-group mt-18">
+        <div v-if="form.mode === 'new' || matchedExistingGuide" class="field-group mt-18">
           <div class="label-row">
             <label class="field-label" for="guide-logistics">办事地点、时间、材料</label>
             <span class="char-counter">
@@ -277,7 +237,7 @@ watch(
           />
         </div>
 
-        <div class="field-group mt-18">
+        <div v-if="form.mode === 'new' || matchedExistingGuide" class="field-group mt-18">
           <div class="label-row">
             <label class="field-label" for="guide-details">详细说明 *</label>
             <span class="char-counter">
@@ -285,7 +245,7 @@ watch(
             </span>
           </div>
           <RichTextEditor
-            id="guide-details"
+            id="guide-details" :disabled="form.mode === 'update' && !matchedExistingGuide"
             v-model="form.details"
             :rows="6"
             :maxlength="FIELD_LIMITS.lifeDetails"
@@ -295,7 +255,7 @@ watch(
           />
         </div>
 
-        <div class="field-group mt-18">
+        <div v-if="form.mode === 'new' || matchedExistingGuide" class="field-group mt-18">
           <label class="field-label" for="guide-verified">亲自办理或核实的月份（选填）</label>
           <input id="guide-verified" v-model="form.verifiedMonth" type="month" :max="currentMonth()" class="field-input" />
         </div>
@@ -306,7 +266,7 @@ watch(
             type="text"
             :maxlength="FIELD_LIMITS.nickname"
             class="field-input nick-input"
-            placeholder="站点署名（选填）"
+            placeholder="公开昵称（留空即匿名）"
             aria-label="署名昵称"
           />
           <label class="agree-row">
@@ -328,7 +288,10 @@ watch(
           {{ validationError }}
         </div>
 
-        <div v-if="copyStatus" class="feedback-box is-ok">
+        <label v-if="manualCopy" role="alert">浏览器未允许复制，请全选下方文字手动复制。
+          <textarea class="field-input" readonly :value="manualCopy" rows="6" @focus="($event.target as HTMLTextAreaElement).select()" />
+        </label>
+        <div role="status" v-if="copyStatus" class="feedback-box is-ok">
           {{ copyStatus }}
         </div>
 
@@ -355,6 +318,7 @@ watch(
 
           <a
             v-if="submissionEmail"
+            :aria-disabled="!!validationError"
             :href="validationError ? undefined : lifeMailtoUrl"
             class="hias-btn btn-act"
             :class="[
@@ -380,6 +344,7 @@ watch(
           </button>
 
           <a
+            :aria-disabled="!!validationError"
             :href="validationError ? undefined : prefilledIssueUrl"
             target="_blank"
             rel="noopener"
@@ -427,6 +392,7 @@ watch(
               type="button"
               class="preview-tab"
               :class="{ 'is-active': previewTab === 'rendered' }"
+              :aria-pressed="previewTab === 'rendered'"
               @click="previewTab = 'rendered'"
             >
               排版预览
@@ -435,6 +401,7 @@ watch(
               type="button"
               class="preview-tab"
               :class="{ 'is-active': previewTab === 'plain' }"
+              :aria-pressed="previewTab === 'plain'"
               @click="previewTab = 'plain'"
             >
               纯文本
@@ -443,6 +410,7 @@ watch(
               type="button"
               class="preview-tab"
               :class="{ 'is-active': previewTab === 'markdown' }"
+              :aria-pressed="previewTab === 'markdown'"
               @click="previewTab = 'markdown'"
             >
               Markdown
@@ -461,7 +429,7 @@ watch(
         </div>
       </section>
     </div>
-  </div>
+  </main>
 </template>
 
 <style scoped>
@@ -617,7 +585,7 @@ watch(
 
 .agree-row a {
   color: var(--vp-c-brand-1);
-  text-decoration: none;
+  text-decoration: underline;
 }
 
 .validation-hint {
@@ -678,7 +646,10 @@ watch(
 
 .is-disabled-link {
   pointer-events: none;
-  opacity: 0.42;
+  color: var(--hias-text-3);
+  background: var(--hias-bg-surface);
+  border-style: dashed;
+  opacity: 1;
 }
 
 .utility-row {

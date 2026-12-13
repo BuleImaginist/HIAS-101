@@ -1,11 +1,11 @@
 <script setup lang="ts">
 import { computed, defineComponent, h, type PropType, type VNode } from 'vue'
 import { withBase } from 'vitepress'
-import { tokenizeRichText, type CustomEmoji } from '../../data/custom-emojis'
+import { tokenizeRichText, type CustomEmojiDef } from '../../data/custom-emojis'
 
 type InlineNode =
   | { type: 'text'; value: string }
-  | { type: 'emoji'; emoji: CustomEmoji }
+  | { type: 'emoji'; emoji: CustomEmojiDef }
   | { type: 'strong'; children: InlineNode[] }
   | { type: 'em'; children: InlineNode[] }
   | { type: 'u'; children: InlineNode[] }

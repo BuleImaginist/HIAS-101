@@ -1,7 +1,9 @@
-import { ACTIVE_TERM, REFERENCE_FIRST_MONDAY, parseFirstMonday } from './academic-term'
+import { ACTIVE_TERM, parseFirstMonday } from './academic-term'
 import type { CourseItem } from './schema'
 import {
   DAY_LABELS,
+  assertExportable,
+  resolvePlan,
   buildParsedSlotsAndConflicts,
   exportScheduleAsText,
   getSelectedClassSchedule,
@@ -9,24 +11,7 @@ import {
   type PlannedCourseEntry,
 } from './schedule-store'
 
-/**
- * 国科大 / HIAS 标准 1–13 节上课时间对照（用于 .ics 日历与高清课表图参考）
- */
-const PERIOD_TIMES: Record<number, { start: [number, number]; end: [number, number] }> = {
-  1: { start: [8, 30], end: [9, 20] },
-  2: { start: [9, 20], end: [10, 10] },
-  3: { start: [10, 30], end: [11, 20] },
-  4: { start: [11, 20], end: [12, 10] },
-  5: { start: [13, 30], end: [14, 20] },
-  6: { start: [14, 20], end: [15, 10] },
-  7: { start: [15, 30], end: [16, 20] },
-  8: { start: [16, 20], end: [17, 10] },
-  9: { start: [17, 20], end: [18, 10] },
-  10: { start: [19, 0], end: [19, 50] },
-  11: { start: [19, 50], end: [20, 40] },
-  12: { start: [20, 50], end: [21, 40] },
-  13: { start: [21, 40], end: [22, 30] },
-}
+import type { PeriodTimes } from './period-times'
 
 export interface PositionedDaySlot {
   slot: ParsedSessionSlot
@@ -114,6 +99,7 @@ export function downloadScheduleCsv(
   planned: PlannedCourseEntry[],
   allCourses: CourseItem[],
 ): void {
+  assertExportable(planned, allCourses)
   const courseMap = new Map(allCourses.map((c) => [c.url, c]))
   const header = [
     '课程名称',
@@ -165,8 +151,26 @@ function pad2(n: number): string {
   return String(n).padStart(2, '0')
 }
 
-function formatIcsDateTime(d: Date, hour: number, minute: number): string {
-  return `${d.getFullYear()}${pad2(d.getMonth() + 1)}${pad2(d.getDate())}T${pad2(hour)}${pad2(minute)}00`
+export function formatIcsDateTime(d: Date, hour: number, minute: number): string {
+  // 本学期的上课时间为北京时间。使用 UTC，避免导入端依赖时区数据库。
+  const ms = Date.UTC(d.getFullYear(), d.getMonth(), d.getDate(), hour - 8, minute)
+  return new Date(ms).toISOString().replace(/[-:]/g, '').replace('.000', '')
+}
+
+export function foldIcsLine(line: string): string {
+  const encoder = new TextEncoder()
+  let bytes = 0
+  let folded = ''
+  for (const ch of line) {
+    const size = encoder.encode(ch).length
+    if (bytes + size > 75) {
+      folded += '\r\n '
+      bytes = 1
+    }
+    folded += ch
+    bytes += size
+  }
+  return folded
 }
 
 function escapeIcsText(s: string): string {
@@ -180,13 +184,14 @@ function escapeIcsText(s: string): string {
 /**
  * 3. 导出标准 RFC 5545 日历文件（.ics），可导入苹果 / 谷歌 / 手机日历与 WakeUp 课程表
  */
-export function downloadScheduleIcs(
+export function buildScheduleIcs(
   planned: PlannedCourseEntry[],
   allCourses: CourseItem[],
-  firstMonday = REFERENCE_FIRST_MONDAY,
-): boolean {
+  firstMonday: string,
+  times: PeriodTimes,
+): string | null {
   const termStart = parseFirstMonday(firstMonday)
-  if (!termStart) return false
+  if (!termStart || resolvePlan(planned, allCourses).invalid.length) return null
   const { slots } = buildParsedSlotsAndConflicts(planned, allCourses)
   const courseMap = new Map(allCourses.map((c) => [c.url, c]))
   const now = new Date()
@@ -203,8 +208,9 @@ export function downloadScheduleIcs(
 
   for (const slot of slots) {
     const course = courseMap.get(slot.courseUrl)
-    const startT = PERIOD_TIMES[slot.startPeriod]?.start || [8, 30]
-    const endT = PERIOD_TIMES[slot.endPeriod]?.end || [10, 10]
+    const startT = times[slot.startPeriod]?.start
+    const endT = times[slot.endPeriod]?.end
+    if (!startT || !endT) return null
     for (const week of slot.weeks) {
       const eventDate = new Date(termStart.getTime())
       eventDate.setDate(termStart.getDate() + (week - 1) * 7 + (slot.day - 1))
@@ -223,8 +229,8 @@ export function downloadScheduleIcs(
         'BEGIN:VEVENT',
         `UID:${encodeURIComponent(course?.term || ACTIVE_TERM)}-${encodeURIComponent(slot.classCode || slot.courseUrl)}-${week}-${slot.day}-${slot.startPeriod}-${slot.endPeriod}@hias-guide`,
         `DTSTAMP:${dtStamp}`,
-        `DTSTART;TZID=Asia/Shanghai:${formatIcsDateTime(eventDate, startT[0], startT[1])}`,
-        `DTEND;TZID=Asia/Shanghai:${formatIcsDateTime(eventDate, endT[0], endT[1])}`,
+        `DTSTART:${formatIcsDateTime(eventDate, startT[0], startT[1])}`,
+        `DTEND:${formatIcsDateTime(eventDate, endT[0], endT[1])}`,
         `SUMMARY:${escapeIcsText(slot.courseTitle)}`,
         slot.room ? `LOCATION:${escapeIcsText(slot.room)}` : '',
         `DESCRIPTION:${escapeIcsText(desc)}`,
@@ -234,8 +240,14 @@ export function downloadScheduleIcs(
   }
 
   lines.push('END:VCALENDAR')
-  if (!lines.includes('BEGIN:VEVENT')) return false
-  const content = lines.filter(Boolean).join('\r\n') + '\r\n'
+  if (!lines.includes('BEGIN:VEVENT')) return null
+  return lines.filter(Boolean).map(foldIcsLine).join('\r\n') + '\r\n'
+}
+
+export function downloadScheduleIcs(planned: PlannedCourseEntry[], allCourses: CourseItem[],
+  firstMonday: string, times: PeriodTimes) {
+  const content = buildScheduleIcs(planned, allCourses, firstMonday, times)
+  if (!content) return false
   const blob = new Blob([content], { type: 'text/calendar;charset=utf-8' })
   triggerBlobDownload(blob, `HIAS-${ACTIVE_TERM.replace(/\s/g, '')}模拟课表.ics`)
   return true
@@ -295,7 +307,9 @@ function wrapText(
 export function downloadSchedulePng(
   planned: PlannedCourseEntry[],
   allCourses: CourseItem[],
+  times: PeriodTimes,
 ): Promise<boolean> {
+  if (resolvePlan(planned, allCourses).invalid.length) return Promise.resolve(false)
   return new Promise((resolve) => {
     if (typeof document === 'undefined') {
       resolve(false)
@@ -436,7 +450,7 @@ export function downloadSchedulePng(
       ctx.textAlign = 'center'
       ctx.fillText(`${p}`, padX + periodColW / 2, y + rowH / 2 - 7)
 
-      const pt = PERIOD_TIMES[p]
+      const pt = times[p]
       if (pt) {
         ctx.fillStyle = '#94a3b8'
         ctx.font = `400 10px ${fontSans}`
@@ -531,7 +545,7 @@ export function downloadSchedulePng(
     ctx.textAlign = 'left'
     ctx.textBaseline = 'middle'
     ctx.fillText(
-      'HIAS 生存手册 · 非官方学生共建模拟排课工具',
+      'HIAS 模拟排课 · 时间按导出设置，调停课以教务通知为准',
       padX,
       tableTop + tableH + 24,
     )

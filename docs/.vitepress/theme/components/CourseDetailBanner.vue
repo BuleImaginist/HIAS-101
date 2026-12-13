@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, watch, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useData, useRoute, withBase } from 'vitepress'
-import { data as allCourses } from '../../data/courses.data'
+import { data as allCourses } from '../../data/catalog.data'
+import { ACTIVE_TERM } from '../../data/academic-term'
 import { SITE_CONFIG, getCollegeShortName } from '../../data/site-config'
 import {
   SCHEDULE_CHANGED_EVENT,
@@ -33,7 +34,7 @@ const matchedCourse = computed(() => {
 const plannedList = ref<PlannedCourseEntry[]>([])
 
 function syncPlanned() {
-  plannedList.value = loadPlannedCourses()
+  plannedList.value = loadPlannedCourses(allCourses)
 }
 
 onMounted(() => {
@@ -97,37 +98,23 @@ const inMockSchedule = computed(() =>
   matchedCourse.value ? isCoursePlanned(plannedList.value, matchedCourse.value.url) : false,
 )
 
+const selectedCode = ref('')
+watch(() => route.path, () => { selectedCode.value = '' })
+const preferredCode = computed(() => scheduledCode.value || selectedCode.value || schedules.value[0]?.code || '')
+const scheduledCode = computed(() => plannedList.value.find(p => p.courseUrl === matchedCourse.value?.url)?.classCode)
 function handleToggleSchedule() {
   if (!matchedCourse.value) return
-  const res = togglePlannedCourse(matchedCourse.value)
+  const res = togglePlannedCourse(matchedCourse.value, preferredCode.value, allCourses)
   plannedList.value = res.list
 }
 
 const scores = computed(() => matchedCourse.value?.scores || null)
 const tags = computed(() => matchedCourse.value?.tags || [])
 const reviewCount = computed(() => matchedCourse.value?.reviewCount ?? 0)
-const effectiveGradeDist = computed(() => matchedCourse.value?.gradeDistribution || {})
-
-const gradeBars = computed(() => {
-  const dist = effectiveGradeDist.value
-  const total = Object.values(dist).reduce((s, n) => s + n, 0)
-  if (total === 0) return []
-  return SITE_CONFIG.gradeBands
-    .map((band) => {
-      const count = dist[band.key] || 0
-      return {
-        key: band.key,
-        label: band.label,
-        count,
-        percent: Math.round((count / total) * 100),
-      }
-    })
-    .filter((b) => b.count > 0)
-})
-
 const reviewPrefillUrl = computed(() => {
   const params = new URLSearchParams()
   params.set('mode', 'append')
+  if (matchedCourse.value) params.set('offering', matchedCourse.value.offeringId)
   if (courseTitle.value) params.set('course', courseTitle.value)
   if (college.value) params.set('college', college.value)
   return withBase(`/review?${params.toString()}`)
@@ -192,7 +179,7 @@ function tagTone(tag: string): string {
       <a :href="withBase('/courses/')" class="back-link">← 选课经验</a>
       <div class="banner-btns">
         <button
-          v-if="matchedCourse && schedules.length > 0"
+          v-if="matchedCourse?.term === ACTIVE_TERM && schedules.length > 0"
           type="button"
           class="hias-btn hias-btn-secondary quick-review-btn"
           :class="{ 'is-planned': inMockSchedule }"
@@ -206,9 +193,16 @@ function tagTone(tag: string): string {
       </div>
     </div>
 
-    <div class="course-viz-card">
+    <strong class="course-heading">{{ matchedCourse?.title }}</strong>
+    <label v-if="matchedCourse?.term === ACTIVE_TERM && schedules.length > 1 && !inMockSchedule" class="choose-class">加入前选班
+      <select v-model="selectedCode">
+        <option value="">默认 · {{ schedules[0].className }}</option>
+        <option v-for="cls in schedules" :key="cls.code" :value="cls.code">{{ cls.className }} · {{ cls.code }}</option>
+      </select>
+    </label>
+    <div class="course-viz-card" :class="{ 'no-score': !scores }">
       <!-- 左侧：四维课程能力雷达图 -->
-      <div class="radar-panel">
+      <div v-if="scores" class="radar-panel">
         <div class="radar-title">课程四维画像</div>
         <svg
           class="radar-svg"
@@ -264,11 +258,11 @@ function tagTone(tag: string): string {
           </text>
         </svg>
         <div class="radar-foot">
-          {{ reviewCount > 0 ? `基于 ${reviewCount} 条评价汇总` : '尚无评分 · 欢迎贡献首评' }}
+          {{ reviewCount > 0 ? `${reviewCount} 条评价中有 ${matchedCourse?.scoredReviewCount} 份打分` : '尚无评分 · 欢迎贡献首评' }}
         </div>
       </div>
 
-      <!-- 右侧：课程 DNA 环形仪表 + 课表信息 + 匿名成绩区间统计 + 标签 -->
+      <!-- 右侧：课程 DNA 环形仪表 + 课表信息 + 标签 -->
       <div class="dna-panel">
         <div class="overview-meta">
           <span v-if="collegeShort" class="meta-pill is-brand">{{ collegeShort }}</span>
@@ -337,7 +331,7 @@ function tagTone(tag: string): string {
             <span class="fact-v">{{ institutes.join(' · ') }}</span>
           </div>
           <div v-if="enrolled > 0 || capacity > 0" class="fact-item">
-            <span class="fact-k">26秋选课热度</span>
+            <span class="fact-k">原表人数快照</span>
             <span class="fact-v">
               <template v-if="capacity > 0">
                 {{ enrolled }} / {{ capacity }} 人
@@ -345,11 +339,11 @@ function tagTone(tag: string): string {
                   class="heat-badge"
                   :class="{ 'is-hot': (enrollHeatPercent ?? 0) >= 85 }"
                 >
-                  {{ enrollHeatPercent }}%
+                  {{ enrollHeatPercent }}%{{ enrolled > capacity ? " · 超原表限额" : "" }}
                 </span>
               </template>
               <template v-else>
-                已选 {{ enrolled }} 人（不限人数）
+                已选 {{ enrolled }} 人（原表未给出正限额）
               </template>
             </span>
           </div>
@@ -366,11 +360,11 @@ function tagTone(tag: string): string {
         <!-- 26秋上课时间与教室速览 -->
         <div v-if="schedules.length > 0" class="schedule-box">
           <div class="schedule-box-title">{{ matchedCourse?.term }} 上课时间与教室</div>
-          <small>来源为{{ matchedCourse?.term }}各开课单位课表，临时调课请查教务通知。</small>
+          <small>来源为{{ matchedCourse?.term }}各开课单位课表，人数非实时余位，临时调课请查教务通知。</small>
           <div class="schedule-rows">
             <div v-for="cls in schedules" :key="cls.code || cls.className" class="schedule-row">
-              <span v-if="schedules.length > 1" class="cls-badge">
-                {{ cls.className }}
+              <span class="cls-badge">
+                {{ cls.className }} · {{ cls.code }}
               </span>
               <span class="cls-sessions">
                 {{
@@ -379,23 +373,6 @@ function tagTone(tag: string): string {
                     .join('；')
                 }}
               </span>
-            </div>
-          </div>
-        </div>
-
-        <!-- 匿名成绩区间统计可视化（有数据时自动呈现，含 SSR 同步输出） -->
-        <div v-if="gradeBars.length > 0" class="grade-dist-box">
-          <div class="grade-dist-title">匿名成绩区间参考</div>
-          <div class="grade-bars">
-            <div v-for="g in gradeBars" :key="g.key" class="grade-bar-row">
-              <span class="grade-band-lbl">{{ g.label }}</span>
-              <div class="grade-track">
-                <div
-                  class="grade-fill"
-                  :style="{ width: `${Math.max(10, g.percent)}%` }"
-                />
-              </div>
-              <span class="grade-pct">{{ g.percent }}%</span>
             </div>
           </div>
         </div>
@@ -716,61 +693,6 @@ function tagTone(tag: string): string {
   flex-shrink: 0;
 }
 
-/* 匿名成绩区间统计 */
-.grade-dist-box {
-  padding: 12px 14px;
-  border-radius: var(--hias-radius-md);
-  background: var(--hias-bg-surface);
-}
-
-.grade-dist-title {
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--hias-text-2);
-  margin-bottom: 8px;
-}
-
-.grade-bars {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.grade-bar-row {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  font-size: 13px;
-}
-
-.grade-band-lbl {
-  width: 68px;
-  color: var(--hias-text-2);
-  font-variant-numeric: tabular-nums;
-}
-
-.grade-track {
-  flex: 1;
-  height: 6px;
-  border-radius: 99px;
-  background: var(--hias-border);
-  overflow: hidden;
-}
-
-.grade-fill {
-  height: 100%;
-  border-radius: 99px;
-  background: var(--hias-bar-3);
-}
-
-.grade-pct {
-  width: 38px;
-  text-align: right;
-  font-weight: 600;
-  color: var(--hias-text-1);
-  font-variant-numeric: tabular-nums;
-}
-
 .detail-tags {
   display: flex;
   flex-wrap: wrap;
@@ -813,5 +735,14 @@ function tagTone(tag: string): string {
   .dna-facts {
     grid-template-columns: 1fr;
   }
+}
+.choose-class select { max-width: 100%; border: 1px solid var(--hias-border); padding: 6px; border-radius: 8px; }
+.course-heading { display: block; font-size: 24px; line-height: 1.4; margin: 16px 0; }
+.course-viz-card.no-score { grid-template-columns: minmax(0, 1fr); }
+@media (max-width: 720px) {
+  .radar-panel { order: 2; }
+  .schedule-box { order: -1; }
+  .schedule-row { flex-wrap: wrap; }
+  .cls-badge, .cls-sessions { max-width: 100%; overflow-wrap: anywhere; }
 }
 </style>

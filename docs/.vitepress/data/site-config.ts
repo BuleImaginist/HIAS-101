@@ -1,7 +1,6 @@
 import type {
   CollegeMeta,
   EmojiCategory,
-  GradeBandKey,
   TagCategory,
 } from './schema'
 
@@ -107,19 +106,6 @@ export const SITE_CONFIG = {
   ] satisfies CollegeMeta[],
 
   termPresets: ['2026 秋', '2027 春', '2027 秋', '2028 春', '2028 秋'],
-
-  /**
-   * 匿名成绩区间选项（帮助同学理性参考给分分布，避免少量极端评价误导）
-   */
-  gradeBands: [
-    { key: '95+' as GradeBandKey, label: '95+' },
-    { key: '90-94' as GradeBandKey, label: '90–94' },
-    { key: '85-89' as GradeBandKey, label: '85–89' },
-    { key: '80-84' as GradeBandKey, label: '80–84' },
-    { key: '75-79' as GradeBandKey, label: '75–79' },
-    { key: '<75' as GradeBandKey, label: '75 以下' },
-    { key: 'PF' as GradeBandKey, label: '通过制 (P/F)' },
-  ],
 
   /**
    * 预置校园评课 Emoji 表情套件（含站内自定义高清表情，评论与评课台通用）

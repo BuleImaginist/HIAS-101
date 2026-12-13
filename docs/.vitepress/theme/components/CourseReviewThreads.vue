@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { useRoute, withBase } from 'vitepress'
-import { data as allCourses } from '../../data/courses.data'
+import { data as allCourses } from '../../data/catalog.data'
 import {
   getLocalPreviewReviewsForCourse,
   removeLocalReviewPreview,
@@ -63,7 +63,7 @@ function refreshLocalPreviews() {
     return
   }
   localPreviews.value = getLocalPreviewReviewsForCourse(
-    matchedCourse.value.url,
+    matchedCourse.value,
     matchedCourse.value.reviewCount,
   )
 }
@@ -102,7 +102,7 @@ function scanAndMountThreads() {
     let lastNodeOfReview: Element = heading
 
     while (cursor && cursor.nextElementSibling) {
-      const nextEl = cursor.nextElementSibling
+      const nextEl: Element = cursor.nextElementSibling
       const tag = nextEl.tagName.toUpperCase()
       if (tag === 'H2' || tag === 'H3') break
       lastNodeOfReview = nextEl
@@ -246,9 +246,6 @@ onBeforeUnmount(() => {
           <span v-else class="meta-muted">署名：匿名同学</span>
           <span v-if="rev.scores" class="meta-score">
             综合 ★{{ rev.scores.overall }}｜给分 {{ rev.scores.grading }}｜轻松 {{ rev.scores.workload }}｜收获 {{ rev.scores.gain }}
-          </span>
-          <span v-if="rev.gradeBand" class="meta-muted">
-            成绩区间：{{ rev.gradeBand }}
           </span>
         </div>
 

@@ -1,25 +1,24 @@
-name: 🛡️ 内容纠错 / 隐私脱敏 / 下架申请
-description: 反馈课程信息错误、过时内容、个人隐私泄露、人身攻击或版权侵权问题
-title: "[纠错/下架申请] 请简述页面与原因"
+name: 公开纠错与过期信息更新
+description: 只提交可公开的课程、办事或网页问题。隐私、举报及撤稿请联系维护邮箱。
+title: "[公开纠错] 请简述页面与问题"
 labels:
   - report-takedown
 body:
   - type: markdown
     attributes:
       value: |
-        ### 社区内容纠错与下架通道
-        这是公开工单。涉及隐私的材料请私发 [维护邮箱](mailto:blueartistf@gmail.com)，写明页面链接和段落位置即可。
-        如果你在 **HIAS 生存手册** 中发现任何信息过时、个人隐私泄露、人身攻击或版权侵权问题，请填写下方表单，维护者将在核实后第一时间修订或删除。
+        ### 这是公开工单
+        提交后所有人都可以看到你的 GitHub 账号和内容。
+        涉及隐私、署名变更、侵权举报或撤稿，请直接私发 [维护邮箱](mailto:blueartistf@gmail.com)，写明页面链接和段落位置即可。请不要在此填写个人信息或粘贴敏感原文。
 
   - type: dropdown
     id: issue_kind
     attributes:
       label: 申请类型
       options:
-        - 个人隐私泄露 / 未脱敏信息下架
-        - 人身攻击 / 不当言论举报
-        - 版权侵权（如疑似试卷原题 / 未公开课件）
-        - 课程或办事信息事实勘误 / 过期更新
+        - 课程资料与排课纠错
+        - 办事信息更新
+        - 网页显示或交互问题
     validations:
       required: true
 
@@ -36,6 +35,6 @@ body:
     attributes:
       label: 具体说明与处理诉求
       description: 请指出涉及段落或评价序号，以及希望修改或删除的具体内容（勿在此重复泄露他人隐私）
-      placeholder: 请描述需要修订或下架的具体位置与理由
+      placeholder: 请说明具体位置、核对时间和可公开的依据
     validations:
       required: true

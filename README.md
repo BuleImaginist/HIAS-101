@@ -30,8 +30,8 @@
 
 - **选课经验**（[选课大舞台](https://buleimaginist.github.io/HIAS-101/courses/) · [双维排行榜](https://buleimaginist.github.io/HIAS-101/leaderboard)）
   - 收录 2026 年秋季学期全院 10 个开课单位的 126 门课程，可按学院、培养层次、考核方式以及 8 类 116 个标签筛选。
-  - 课程详情页展示四维评分 SVG 雷达图、学分和学时环形仪表，以及匿名成绩区间分布；每条评价下方都有独立的评论区和表情表态。
-  - 排行榜包含采用贝叶斯加权的课程榜，以及自愿署名的同学评价贡献榜。
+  - 课程详情页展示课程编码、课次、学分、学时和打分份数。有完整打分才展示雷达图。个人笔记和表态只保存在本机浏览器。
+  - 默认按公开评价数量展示经验。每门课有至少 3 份完整打分后才参与加权评分排名。昵称自愿公开，同名会合并。
   - 内置纯前端模拟周课表，支持周次与节次双维度冲突标红，并可导出为 PNG、ICS、CSV 或 TXT 文件。
 - **办事指南**（[办事指南广场](https://buleimaginist.github.io/HIAS-101/life/)）
   - 内容由同学根据实际经历投稿。
@@ -74,7 +74,7 @@
 | 数据与搜索 | VitePress Data Loaders、内置本地搜索 | `courses.data.ts` 和 `life.data.ts` 在构建时解析课程 frontmatter，自动聚合四维评分与成绩分布；`config.mts` 自动扫描目录生成侧边栏，并屏蔽按教师姓名和首字母检索。 |
 | 前端交互 | 浏览器端状态存储与导出模块 | 模拟周课表和冲突检测通过 `localStorage` 保存在本机，支持导出 PNG、ICS、CSV 和 TXT；`content-moderation.ts` 在前端做脏话、隐私和违规词校验。 |
 | 托管与部署 | GitHub Pages、GitHub Actions | 在仓库的 Settings → Pages 将发布源设为 GitHub Actions。此后推送到 `main` 时，[`.github/workflows/deploy.yml`](./.github/workflows/deploy.yml) 会自动构建并部署。 |
-| 可选云端扩展 | Cloudflare Workers、Cloudflare KV | 仓库内置两个无第三方依赖的 Worker 脚本：[`review-submit-worker.js`](./workers/review-submit-worker.js) 负责匿名创建 Issue 和实时贡献榜，[`comments-worker.js`](./workers/comments-worker.js) 负责全院共享评论、点赞与表情表态。两者均含 IP 限流，并支持按需开启 Turnstile 和 OpenAI Moderation。 |
+| 可选云端扩展 | Cloudflare Workers、Cloudflare KV | 默认关闭，启用前须另行审核隐私、授权、滥用防护及撤稿流程。仓库内置两个 Worker 脚本：[`review-submit-worker.js`](./workers/review-submit-worker.js) 负责匿名创建 Issue 和实时贡献榜，[`comments-worker.js`](./workers/comments-worker.js) 负责全院共享评论、点赞与表情表态。两者均含 IP 限流，并支持按需开启 Turnstile 和 OpenAI Moderation。 |
 
 ## 三、如何协作贡献
 
@@ -112,7 +112,7 @@ HIAS-101/
 
 ### 3. PR 协作说明
 
-- **补充课程评价**：编辑 `docs/courses/<开课单位>/<课程名>.md`，在 `## 同学评价` 末尾按 [标准课程评价模板](./docs/guide/template.md) 顺延序号追加。构建时会自动重算评分、成绩区间和标签。
+- **补充课程评价**：编辑 `docs/courses/<开课单位>/<课程名>.md`，在 `## 同学评价` 末尾按 [标准课程评价模板](./docs/guide/template.md) 顺延序号追加。构建时会自动重算评分和标签。
 - **新增或修订办事指南**：在 `docs/life/` 下参考 [办事指南模板](./docs/guide/life-template.md) 新建或修改 `.md` 文件，侧边栏和办事广场会自动收录。
 - **功能开发与配置修改**：调整学院、标签、表情或接入云端 Worker 时，统一修改 [`docs/.vitepress/data/site-config.ts`](./docs/.vitepress/data/site-config.ts)。提交 PR 前请先运行 `npm run docs:check` 和 `npm run docs:build` 确认没有校验或构建错误，并保留“不索引教师姓名和首字母”的搜索过滤逻辑。
 
@@ -124,3 +124,22 @@ HIAS-101/
 2. **隐私脱敏**：授课教师统一写姓名拼音首字母大写，不要在正文或评论中透露真实姓名、学号、联系方式或具体课题组。
 3. **版权底线**：不要上传、粘贴或索要受版权保护的历年试卷原题、未公开课件、内部讲义或题库。
 4. **非官方说明**：本项目由 HIAS 学生自发维护，不代表学校、学院或授课教师立场。页面内容均为个人体验，选课与办事请以教务系统及学校最新通知为准。
+
+### 本地验证
+
+建议使用 Node.js 22。在项目根目录运行下列命令。浏览器回归直接加载本地构建产物，并屏蔽站外请求。本机默认使用 Chrome，持续集成环境使用 Playwright 的 Chromium。
+
+```sh
+npm ci
+npm run docs:check
+npm run typecheck
+npm run docs:build
+npm run test:e2e
+```
+
+### 跨学期维护
+
+- 首次录入的课程用 `docs/.vitepress/data/initial-courses.json` 固定初始班次、站内编号和原始路径。保留这份映射不变。姓名、课程名和网址不用于推断新学期对应关系。
+- 新学期新增独立页面，显式写入 `courseId` 和 `term`。经核实为同一课程时沿用编号，另开课程分配新的唯一编号。一个学期内同一课程的多班放在同页。同学期的班次代码必须唯一。历史课程保留原页，换学期时更新 `academic-term.ts` 中的当前学期及参考周一。
+- 课程目录和模拟排课使用当前学期。历史课程可保留评价。旧计划的班次失效后需要重新选择。不要用新学期代码替换原计划或把同名课程自动合并。
+- 日历导出按北京时间计算。默认周一和 13 节时间仅作参考。请根据校区通知调整再导出，临时停课和补课需另外处理。`npm run docs:check` 会回读当前学期每个班次的日历事件，校验时间、教室、标题和唯一编号。

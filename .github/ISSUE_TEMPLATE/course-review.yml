@@ -46,11 +46,10 @@ body:
   - type: textarea
     id: scores_and_tags
     attributes:
-      label: 四维评分、匿名成绩区间与课程标签（选填）
-      description: 若从课程页点击「写修读体验」跳转而来，本栏已自动预填
+      label: 四维评分与课程标签（选填）
+      description: 若从课程页点击「写修读体验」跳转而来，本栏已自动预填。请勿写个人成绩
       placeholder: |
         评分：综合 5/5｜给分 4/5｜轻松 3/5｜收获 5/5
-        匿名成绩区间：90–94
         标签：#干货拉满 #给分奶妈 #实验任务多
 
   - type: textarea

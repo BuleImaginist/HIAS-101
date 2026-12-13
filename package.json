@@ -1,6 +1,6 @@
 {
   "name": "hias-course-guide",
-  "version": "0.0.1",
+  "version": "0.0.2",
   "private": true,
   "type": "module",
   "description": "国科大杭州高等研究院（HIAS）非官方开源选课攻略与课程评价站点",
@@ -8,12 +8,20 @@
     "docs:dev": "vitepress dev docs",
     "docs:check": "tsx .github/scripts/check-content.mts",
     "docs:build": "vitepress build docs",
-    "docs:preview": "vitepress preview docs"
+    "docs:preview": "vitepress preview docs",
+    "typecheck": "vue-tsc --noEmit",
+    "test:e2e": "playwright test"
   },
   "devDependencies": {
-    "@types/node": "^26.6.11",
+    "@playwright/test": "^1.62.1",
+    "@types/node": "^22.20.8",
+    "axe-core": "^4.14.1",
+    "ical.js": "^2.2.1",
     "read-excel-file": "^9.3.20",
     "tsx": "^4.23.15",
-    "vitepress": "^1.6.3"
+    "typescript": "^5.9.3",
+    "vitepress": "^1.6.3",
+    "vue": "^3.5.46",
+    "vue-tsc": "^3.4.1"
   }
 }

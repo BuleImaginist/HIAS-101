@@ -13,7 +13,7 @@ import {
 type BoardTab = 'courses' | 'users'
 
 const activeTab = ref<BoardTab>('courses')
-const rankDim = ref<CourseRankDimension>('overall')
+const rankDim = ref<CourseRankDimension>('reviews')
 const collegeFilter = ref('全部')
 const bayesianPriorMean = ref(3.8)
 
@@ -27,11 +27,11 @@ const userBoard = ref<ReviewLeaderboardData>({
 const courseEntries = ref<CourseLeaderboardEntry[]>([])
 
 const courseDims: Array<{ key: CourseRankDimension; label: string }> = [
+  { key: 'reviews', label: '已收录经验' },
   { key: 'overall', label: '综合口碑榜' },
   { key: 'grading', label: '给分友好榜' },
   { key: 'workload', label: '摸鱼轻松榜' },
   { key: 'gain', label: '干货收获榜' },
-  { key: 'reviews', label: '最热评价榜' },
 ]
 
 const TOP_USERS_LIMIT = 10
@@ -108,7 +108,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="lb-shell">
+  <main class="lb-shell">
     <div class="lb-container">
       <header class="lb-header">
         <div class="lb-title-row">
@@ -122,11 +122,12 @@ onBeforeUnmount(() => {
         </div>
 
         <!-- 双榜主切换 -->
-        <div class="main-switch" role="tablist" aria-label="排行榜类型切换">
+        <div class="main-switch" role="group" aria-label="排行榜类型切换">
           <button
             type="button"
             class="main-tab"
             :class="{ 'is-active': activeTab === 'courses' }"
+            :aria-pressed="activeTab === 'courses'"
             @click="activeTab = 'courses'"
           >
             课程排行榜
@@ -135,6 +136,7 @@ onBeforeUnmount(() => {
             type="button"
             class="main-tab"
             :class="{ 'is-active': activeTab === 'users' }"
+            :aria-pressed="activeTab === 'users'"
             @click="activeTab = 'users'"
           >
             用户评价数排行榜
@@ -145,13 +147,14 @@ onBeforeUnmount(() => {
       <!-- Tab 1：课程排行榜 -->
       <section v-if="activeTab === 'courses'" class="lb-card">
         <div class="course-toolbar">
-          <div class="dim-pills" role="tablist" aria-label="课程排行维度">
+          <div class="dim-pills" role="group" aria-label="课程排行维度">
             <button
               v-for="d in courseDims"
               :key="d.key"
               type="button"
               class="dim-pill"
               :class="{ 'is-active': rankDim === d.key }"
+              :aria-pressed="rankDim === d.key"
               @click="selectCourseDim(d.key)"
             >
               {{ d.label }}
@@ -175,6 +178,7 @@ onBeforeUnmount(() => {
           </select>
         </div>
 
+        <p v-if="rankDim === 'reviews'" class="algo-note">按公开评价数量展示，含纯文字评价。数量不代表课程质量。评分榜每门课至少需要 3 份完整打分。</p>
         <div v-if="courseEntries.length > 0 && rankDim !== 'reviews'" class="algo-note">
           按贝叶斯加权排序（先验 {{ bayesianPriorMean.toFixed(2) }}，m=3），右侧为原始均分。
         </div>
@@ -185,7 +189,7 @@ onBeforeUnmount(() => {
             :key="item.course.url"
             class="lb-row"
           >
-            <div class="rank-badge" :class="rankClass(item.rank)">
+            <div v-if="rankDim !== 'reviews'" class="rank-badge" :class="rankClass(item.rank)">
               {{ item.rank }}
             </div>
 
@@ -204,7 +208,7 @@ onBeforeUnmount(() => {
                 <span v-if="item.course.teachers.length > 0">
                   {{ item.course.teachers.join(' · ') }}{{ item.course.hasTeamTeachers ? ' 等' : '' }}
                 </span>
-                <span>{{ item.effectiveReviewCount }} 条评价<span v-if="rankDim !== 'reviews'">，{{ item.course.scoredReviewCount }} 条打分</span></span>
+                <span v-if="rankDim !== 'reviews'">{{ item.effectiveReviewCount }} 条评价，{{ item.course.scoredReviewCount }} 条打分</span>
                 <span v-if="rankDim !== 'reviews'" class="bayes-pill">
                   加权分 {{ item.metricValue.toFixed(2) }}
                 </span>
@@ -236,10 +240,10 @@ onBeforeUnmount(() => {
         <div v-else class="lb-empty">
           <p class="empty-title">26 秋课程排行榜待点亮</p>
           <p class="empty-sub">
-            2026 秋季学期 126 门课程刚刚上线，前往评课台给任意课程打分后，课程排行榜就会立即生成！
+            每门课至少收录 3 份完整打分后才参与评分排名。文字评价可在「已收录经验」查看。
           </p>
           <a :href="withBase('/review')" class="hias-btn hias-btn-primary">
-            抢先写第一篇课程评价
+            分享我的修读经验
           </a>
         </div>
       </section>
@@ -307,7 +311,7 @@ onBeforeUnmount(() => {
         </div>
       </section>
     </div>
-  </div>
+  </main>
 </template>
 
 <style scoped>
@@ -583,9 +587,8 @@ onBeforeUnmount(() => {
   font-weight: 700;
   color: var(--hias-text-1);
   text-decoration: none;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
+  white-space: normal;
 }
 
 .course-link:hover {

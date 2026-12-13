@@ -82,15 +82,12 @@ export function formatPlainReview(payload: ReviewSubmissionPayload): string {
     ? `评价数排行榜：参与统计（署名：${nick}）`
     : '评价数排行榜：不参与统计（匿名）'
 
-  const gradeLabel =
-    SITE_CONFIG.gradeBands.find((g) => g.key === payload.gradeBand)?.label || ''
 
   const lines = [
     `【HIAS 生存手册 · 课程经验投稿】${payload.courseTitle}`,
     `开课单位：${payload.college}${payload.courseType ? `｜${payload.courseType}` : ''}${payload.credits ? `｜${payload.credits}` : ''}`,
     `修读信息：${payload.term}｜授课教师（首字母）：${payload.teacher || '未填写'}`,
     payload.scores ? `综合评分：${stars(payload.scores.overall)}（给分 ${payload.scores.grading} / 轻松 ${payload.scores.workload} / 收获 ${payload.scores.gain}）` : '',
-    gradeLabel ? `匿名成绩区间：${gradeLabel}` : '',
     payload.tags.length > 0
       ? `课程标签：${payload.tags.map((t) => `#${t}`).join(' ')}`
       : '',
@@ -128,7 +125,6 @@ export function formatMarkdownReview(
     reviewId && /^[a-zA-Z0-9_-]+$/.test(reviewId) ? `<!-- review-id: ${reviewId} -->` : null,
     '',
     authorLine,
-    payload.gradeBand ? `- **成绩区间**：${payload.gradeBand}` : null,
     scores
       ? `- **评分参考**：综合 ${scores.overall}/5｜给分 ${scores.grading}/5｜轻松度 ${scores.workload}/5｜收获 ${scores.gain}/5`
       : null,
@@ -171,7 +167,22 @@ export async function submitReviewViaWebhook(
       },
       signal: controller.signal,
       body: JSON.stringify({
-        ...payload,
+        mode: payload.mode,
+        courseTitle: payload.courseTitle,
+        college: payload.college,
+        courseType: payload.courseType,
+        credits: payload.credits,
+        teacher: payload.teacher,
+        term: payload.term,
+        scores: payload.scores,
+        tags: payload.tags,
+        attendanceAndWorkload: payload.attendanceAndWorkload,
+        examAndGrading: payload.examAndGrading,
+        takeawaysAndTips: payload.takeawaysAndTips,
+        recommendedFor: payload.recommendedFor,
+        nickname: payload.includeInLeaderboard ? payload.nickname : '',
+        includeInLeaderboard: payload.includeInLeaderboard,
+        honeypot: payload.honeypot,
         plainText: formatPlainReview(payload),
         markdown: formatMarkdownReview(payload),
         turnstileToken: turnstileToken || undefined,
@@ -213,9 +224,6 @@ export function buildPrefilledGitHubIssueUrl(
   const baseUrl = `https://github.com/${SITE_CONFIG.githubRepo}/issues/new`
   const params = new URLSearchParams()
   const nick = payload.nickname.trim() || '匿名同学'
-  const gradeLabel =
-    SITE_CONFIG.gradeBands.find((g) => g.key === payload.gradeBand)?.label ||
-    '暂不透露'
 
   params.set('template', 'course-review.yml')
   params.set('title', `[课程经历分享] ${payload.courseTitle}`)
@@ -234,7 +242,6 @@ export function buildPrefilledGitHubIssueUrl(
     'scores_and_tags',
     [
       payload.scores ? `评分：综合 ${payload.scores.overall}/5｜给分 ${payload.scores.grading}/5｜轻松 ${payload.scores.workload}/5｜收获 ${payload.scores.gain}/5` : '',
-      `匿名成绩区间：${gradeLabel}`,
       payload.tags.length > 0
         ? `标签：${payload.tags.map((t) => `#${t}`).join(' ')}`
         : '',

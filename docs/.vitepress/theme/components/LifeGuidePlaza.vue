@@ -14,6 +14,7 @@ const filteredGuides = computed(() => {
     const hay = [
       item.title,
       item.logistics,
+      item.reviewNote,
       item.summary,
     ]
       .join(' ')
@@ -25,7 +26,7 @@ const filteredGuides = computed(() => {
 </script>
 
 <template>
-  <div class="life-shell">
+  <main class="life-shell">
     <div class="life-container">
       <header class="life-head">
         <div>
@@ -116,7 +117,7 @@ const filteredGuides = computed(() => {
         </a>
       </section>
     </div>
-  </div>
+  </main>
 </template>
 
 <style scoped>

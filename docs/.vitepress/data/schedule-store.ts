@@ -1,7 +1,8 @@
-import { ACTIVE_TERM } from './academic-term'
+import { INITIAL_TERM, ACTIVE_TERM } from './academic-term'
 import type { CourseClassSchedule, CourseItem } from './schema'
 
 export interface PlannedCourseEntry {
+  offeringId?: string
   courseUrl: string
   courseTitle: string
   classCode: string
@@ -29,12 +30,13 @@ export interface ScheduleConflict {
   day: number
   overlapPeriods: [number, number]
   overlapWeeks: number[]
+  urls: string[]
   courseA: string
   courseB: string
 }
 
 const LEGACY_KEY = 'hias-mock-schedule-v1'
-const STORAGE_KEY = `hias-mock-schedule-v2:${ACTIVE_TERM}`
+export const STORAGE_KEY = `hias-mock-schedule-v2:${ACTIVE_TERM}`
 export const SCHEDULE_CHANGED_EVENT = 'hias-schedule-changed'
 
 const DAY_MAP: Record<string, number> = {
@@ -69,17 +71,19 @@ export function parseWeeksString(weeksStr: string): number[] {
   const set = new Set<number>()
   for (const part of cleaned.split(/[,，、;；]/)) {
     const seg = part.trim()
-    if (!seg) continue
+    if (!seg) return []
     const range = seg.match(/^(\d+)-(\d+)$/)
     if (range) {
       const a = Number(range[1])
       const b = Number(range[2])
-      for (let w = Math.min(a, b); w <= Math.max(a, b); w++) {
+      if (a < 1 || b > 53 || a > b) return []
+      for (let w = a; w <= b; w++) {
         set.add(w)
       }
     } else if (/^\d+$/.test(seg)) {
+      if (+seg < 1 || +seg > 53) return []
       set.add(Number(seg))
-    }
+    } else return []
   }
   return Array.from(set).sort((a, b) => a - b)
 }
@@ -88,12 +92,12 @@ export function parseTimeSlot(
   slotStr: string,
 ): { day: number; startPeriod: number; endPeriod: number } | null {
   if (!slotStr) return null
-  const m = slotStr.match(/周([一二三四五六日天])\s*[（(](\d+)(?:-(\d+))?[）)]/)
+  const m = slotStr.trim().match(/^周([一二三四五六日天])\s*[（(](\d+)(?:-(\d+))?[）)]$/)
   if (!m) return null
   const day = DAY_MAP[m[1]]
   const startPeriod = Number(m[2])
   const endPeriod = m[3] ? Number(m[3]) : startPeriod
-  if (!day || Number.isNaN(startPeriod) || Number.isNaN(endPeriod)) return null
+  if (!day || startPeriod < 1 || endPeriod > 13 || startPeriod > endPeriod || Number.isNaN(startPeriod) || Number.isNaN(endPeriod)) return null
   return {
     day,
     startPeriod: Math.min(startPeriod, endPeriod),
@@ -120,29 +124,56 @@ export function formatWeeksCompact(weeks: number[]): string {
   return `第${ranges.join(',')}周`
 }
 
-export function loadPlannedCourses(): PlannedCourseEntry[] {
+// Only repair a changed URL when the offering is unambiguous. Keep the old
+// class code so retired sections remain visible until explicitly resolved.
+export function reconcileEntries(entries: PlannedCourseEntry[], catalog: CourseItem[], term = ACTIVE_TERM) {
+  const current = catalog.filter(c => c.term === term)
+  const byId = new Map(current.map(c => [c.offeringId, c]))
+  const byUrl = new Map(current.map(c => [c.originalUrl || c.url, c]))
+  return entries.map(entry => {
+    const course = entry.offeringId ? byId.get(entry.offeringId)
+      : term === INITIAL_TERM ? byUrl.get(entry.courseUrl) : undefined
+    if (!course) return entry
+    return { ...entry, courseUrl: course.url, courseTitle: course.title, offeringId: course.offeringId }
+  })
+}
+
+export function loadPlannedCourses(catalog: CourseItem[] = []): PlannedCourseEntry[] {
   if (typeof window === 'undefined') return []
   try {
-    const raw = localStorage.getItem(STORAGE_KEY) ?? (ACTIVE_TERM === '2026 秋' ? localStorage.getItem(LEGACY_KEY) : null)
+    const raw = localStorage.getItem(STORAGE_KEY) ?? (ACTIVE_TERM === INITIAL_TERM ? localStorage.getItem(LEGACY_KEY) : null)
     if (!raw) return []
     const parsed = JSON.parse(raw)
     if (!Array.isArray(parsed)) return []
-    return parsed.filter(
+    return reconcileEntries(parsed.filter(
       (x) => x && typeof x.courseTitle === 'string' && typeof x.courseUrl === 'string',
-    )
+    ), catalog)
   } catch {
     return []
   }
 }
 
-function savePlannedCourses(list: PlannedCourseEntry[]): void {
-  if (typeof window === 'undefined') return
+export const STORAGE_ERROR = 'hias-plan-storage-error'
+let undoList: PlannedCourseEntry[] | null = null
+
+export function canUndoPlan() { return undoList !== null }
+export function forgetUndo() { undoList = null }
+
+function savePlannedCourses(list: PlannedCourseEntry[], undo = false): PlannedCourseEntry[] {
+  const previous = loadPlannedCourses()
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(list))
+    undoList = undo ? null : previous
     window.dispatchEvent(new CustomEvent(SCHEDULE_CHANGED_EVENT))
+    return list
   } catch {
-    // ignore storage errors
+    window.dispatchEvent(new CustomEvent(STORAGE_ERROR))
+    return previous
   }
+}
+
+export function undoPlan() {
+  if (undoList) savePlannedCourses(undoList, true)
 }
 
 export function isCoursePlanned(
@@ -155,49 +186,48 @@ export function isCoursePlanned(
 export function togglePlannedCourse(
   course: CourseItem,
   preferredClassCode?: string,
+  catalog: CourseItem[] = [course],
 ): { added: boolean; list: PlannedCourseEntry[] } {
-  const current = loadPlannedCourses()
+  const current = loadPlannedCourses(catalog)
   const idx = current.findIndex((c) => c.courseUrl === course.url)
   if (idx >= 0) {
     const next = current.filter((_, i) => i !== idx)
-    savePlannedCourses(next)
-    return { added: false, list: next }
+    return { added: false, list: savePlannedCourses(next) }
   }
   const defaultCode =
     preferredClassCode || course.schedules[0]?.code || course.title
   const next: PlannedCourseEntry[] = [
     ...current,
     {
+      offeringId: course.offeringId,
       courseUrl: course.url,
       courseTitle: course.title,
       classCode: defaultCode,
       addedAt: new Date().toISOString(),
     },
   ]
-  savePlannedCourses(next)
-  return { added: true, list: next }
+  const list = savePlannedCourses(next)
+  return { added: list === next, list }
 }
 
 export function updatePlannedCourseClass(
   courseUrl: string,
   classCode: string,
+  catalog: CourseItem[],
 ): PlannedCourseEntry[] {
-  const next = loadPlannedCourses().map((item) =>
+  const next = loadPlannedCourses(catalog).map((item) =>
     item.courseUrl === courseUrl ? { ...item, classCode } : item,
   )
-  savePlannedCourses(next)
-  return next
+  return savePlannedCourses(next)
 }
 
-export function removePlannedCourse(courseUrl: string): PlannedCourseEntry[] {
-  const next = loadPlannedCourses().filter((item) => item.courseUrl !== courseUrl)
-  savePlannedCourses(next)
-  return next
+export function removePlannedCourse(courseUrl: string, catalog: CourseItem[]): PlannedCourseEntry[] {
+  const next = loadPlannedCourses(catalog).filter((item) => item.courseUrl !== courseUrl)
+  return savePlannedCourses(next)
 }
 
 export function clearPlannedCourses(): PlannedCourseEntry[] {
-  savePlannedCourses([])
-  return []
+  return savePlannedCourses([])
 }
 
 export function getSelectedClassSchedule(
@@ -205,6 +235,34 @@ export function getSelectedClassSchedule(
   classCode: string,
 ): CourseClassSchedule | null {
   return course.schedules.find((c) => c.code === classCode) || null
+}
+
+export function isUsableClass(cls: CourseClassSchedule | null) {
+  return Boolean(cls?.code && cls.sessions.length && cls.sessions.every(s =>
+    parseTimeSlot(s.slot) && parseWeeksString(s.weeks).length))
+}
+
+export function resolvePlan(planned: PlannedCourseEntry[], courses: CourseItem[]) {
+  const byUrl = new Map(courses.map(c => [c.url, c]))
+  const valid: PlannedCourseEntry[] = []
+  const invalid: PlannedCourseEntry[] = []
+  const seen = new Set<string>()
+  for (const entry of planned) {
+    const course = byUrl.get(entry.courseUrl)
+    const sameOffering = entry.offeringId ? entry.offeringId === course?.offeringId : ACTIVE_TERM === INITIAL_TERM
+    if (course && course.term === ACTIVE_TERM && sameOffering && !seen.has(entry.courseUrl) &&
+        isUsableClass(getSelectedClassSchedule(course, entry.classCode))) {
+      seen.add(entry.courseUrl)
+      valid.push(entry)
+    } else {
+      invalid.push(entry)
+    }
+  }
+  return { valid, invalid }
+}
+
+export function assertExportable(planned: PlannedCourseEntry[], courses: CourseItem[]) {
+  if (resolvePlan(planned, courses).invalid.length) throw new Error('请先处理失效班次')
 }
 
 export function buildParsedSlotsAndConflicts(
@@ -218,7 +276,7 @@ export function buildParsedSlotsAndConflicts(
   const courseMap = new Map(allCourses.map((c) => [c.url, c]))
   const slots: ParsedSessionSlot[] = []
 
-  planned.forEach((entry, idx) => {
+  resolvePlan(planned, allCourses).valid.forEach((entry, idx) => {
     const course = courseMap.get(entry.courseUrl)
     if (!course) return
     const cls = getSelectedClassSchedule(course, entry.classCode)
@@ -282,6 +340,7 @@ export function buildParsedSlotsAndConflicts(
         day: a.day,
         overlapPeriods: [overlapStart, overlapEnd] as [number, number],
         overlapWeeks,
+        urls: [a.courseUrl, b.courseUrl],
         courseA: a.courseTitle,
         courseB: b.courseTitle,
       }
@@ -300,6 +359,7 @@ export function exportScheduleAsText(
   planned: PlannedCourseEntry[],
   allCourses: CourseItem[],
 ): string {
+  assertExportable(planned, allCourses)
   const courseMap = new Map(allCourses.map((c) => [c.url, c]))
   const lines = [`【HIAS ${ACTIVE_TERM}模拟课表清单】`, '']
   let totalCredits = 0

@@ -148,11 +148,11 @@ export function moderateContent(rawText: string): ModerationResult {
   }
 
   // 2. 隐私脱敏检查
-  if (PHONE_REGEX.test(normalized) || ID_CARD_REGEX.test(normalized)) {
+  if (/[\w.+-]+@[\w.-]+\.[a-z]{2,}|学号[：:\s]*[a-z0-9]{6,}|\b\d{12,18}\b/i.test(text) || PHONE_REGEX.test(normalized) || ID_CARD_REGEX.test(normalized)) {
     return {
       ok: false,
       category: 'privacy',
-      message: '检测到疑似手机号或身份证号等个人隐私信息，为保护安全请删除后再提交。',
+      message: '检测到疑似邮箱、学号、手机号或身份证号等个人隐私信息，为保护安全请删除后再提交。',
     }
   }
 

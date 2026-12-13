@@ -1,7 +1,7 @@
 import courses from './courses.data'
 import guides from './life.data'
 
-declare const data: { posts: number; authors: number }
+declare const data: { reviews: number; guides: number; authors: number }
 export { data }
 
 export default {
@@ -13,7 +13,8 @@ export default {
       ...articles.flatMap((guide) => guide.contributors),
     ].map((author) => author.trim()).filter((author) => author && author !== '匿名' && author !== '匿名同学'))
     return {
-      posts: catalog.reduce((n, course) => n + course.reviewCount, articles.length),
+      reviews: catalog.reduce((n, course) => n + course.reviewCount, 0),
+      guides: articles.length,
       authors: authors.size,
     }
   },

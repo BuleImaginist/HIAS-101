@@ -9,16 +9,6 @@ export interface CourseScores {
   gain: number
 }
 
-export type GradeBandKey =
-  | '95+'
-  | '90-94'
-  | '85-89'
-  | '80-84'
-  | '75-79'
-  | '<75'
-  | 'PF'
-  | ''
-
 export interface CourseScheduleSession {
   weeks: string
   slot: string
@@ -47,7 +37,6 @@ export interface PublishedReview {
   /** 自愿署名（匿名或未勾选上榜时为空） */
   author: string
   scores: CourseScores | null
-  gradeBand: string
   tags: string[]
   attendance: string
   grading: string
@@ -59,6 +48,9 @@ export interface PublishedReview {
 }
 
 export interface CourseItem {
+  courseId: string
+  offeringId: string
+  originalUrl?: string
   url: string
   title: string
   college: string
@@ -84,16 +76,15 @@ export interface CourseItem {
   /** 按班次分组的上课周次、星期节次与教室信息 */
   schedules: CourseClassSchedule[]
   scores: CourseScores | null
-  /** 匿名成绩区间统计（例如 { '90-94': 3, '85-89': 2 }） */
-  gradeDistribution: Record<string, number>
   tags: string[]
   summary: string
   reviewCount: number
   /** 已收录评价中带有四维打分的实际条数（用于合并计算准确权重） */
   scoredReviewCount: number
+  latestReviewDate: string
   reviewAuthors: string[]
-  /** 解析出的每条已收录结构化评价（用于课程页与用户评价主页展示） */
-  reviews: PublishedReview[]
+  /** 目录仅携带定位笔记和统计贡献所需字段。 */
+  reviews: Pick<PublishedReview, 'id' | 'author' | 'term'>[]
   folderOrder: string
   updatedAt: string
 }
@@ -147,7 +138,6 @@ export interface ReviewSubmissionPayload {
   teacher: string
   term: string
   scores: CourseScores | null
-  gradeBand: GradeBandKey
   tags: string[]
   attendanceAndWorkload: string
   examAndGrading: string

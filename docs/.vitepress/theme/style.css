@@ -5,7 +5,7 @@
     -apple-system, BlinkMacSystemFont, sans-serif;
 
   /* Apple 蓝为主调的柔和精致色彩，避免纯黑白视觉疲劳 */
-  --vp-c-brand-1: #2563eb;
+  --vp-c-brand-1: #1d4ed8;
   --vp-c-brand-2: #1d4ed8;
   --vp-c-brand-3: #1e40af;
   --vp-c-brand-soft: rgba(37, 99, 235, 0.08);
@@ -29,7 +29,7 @@
 
   --hias-text-1: #111827;
   --hias-text-2: #4b5563;
-  --hias-text-3: #6b7280;
+  --hias-text-3: #525d70;
 
   --hias-accent-bg: #2563eb;
   --hias-accent-bg-hover: #1d4ed8;
@@ -38,7 +38,7 @@
   --hias-accent-ink: #1d4ed8;
 
   --hias-focus-ring: rgba(37, 99, 235, 0.16);
-  --hias-star: #d97706;
+  --hias-star: #994500;
   --hias-star-bg: #fef7e6;
   --hias-bar-1: #2563eb;
   --hias-bar-2: #0d9488;
@@ -80,10 +80,10 @@
 
   --hias-text-1: #f3f4f6;
   --hias-text-2: #9ca3af;
-  --hias-text-3: #6b7280;
+  --hias-text-3: #abb6c8;
 
-  --hias-accent-bg: #3b82f6;
-  --hias-accent-bg-hover: #60a5fa;
+  --hias-accent-bg: #235bce;
+  --hias-accent-bg-hover: #194cac;
   --hias-accent-fg: #ffffff;
   --hias-accent-soft: rgba(59, 130, 246, 0.16);
   --hias-accent-ink: #93c5fd;
@@ -259,4 +259,18 @@ html {
   font-size: 14.5px;
   font-weight: 600;
   margin-top: 12px;
+}
+
+.vp-doc div[class*='language-'] > span.lang { color: var(--hias-text-2); }
+.agree-row a { text-decoration: underline; text-underline-offset: 3px; }
+:where(button, a, select, input, textarea, summary, [tabindex]):focus-visible {
+  outline: 3px solid var(--vp-c-brand-1);
+  outline-offset: 3px;
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    scroll-behavior: auto !important;
+    transition-duration: 0s !important;
+    animation-duration: 0s !important;
+  }
 }

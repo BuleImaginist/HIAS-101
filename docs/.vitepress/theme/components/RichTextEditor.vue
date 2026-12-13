@@ -384,7 +384,7 @@ defineExpose({
           type="button"
           class="rte-btn rte-list-btn"
           title="数字编号列表（1. 2. 3.）"
-          aria-label="数字编号"
+          aria-label="1. 数字编号"
           @mousedown.prevent
           @click="applyList('ordered')"
         >

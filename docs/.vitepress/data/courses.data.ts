@@ -1,3 +1,5 @@
+import { identifyOffering, validateOfferings } from './course-identity'
+import { normalizeScores, validTeacher } from './submission-fields'
 import { createContentLoader } from 'vitepress'
 import type {
   CourseClassSchedule,
@@ -7,7 +9,8 @@ import type {
 } from './schema'
 import { getCollegeShortName } from './site-config'
 
-declare const data: CourseItem[]
+type FullCourse = Omit<CourseItem, 'reviews'> & { reviews: PublishedReview[] }
+declare const data: FullCourse[]
 export { data }
 
 function stripNumericPrefix(segment: string): string {
@@ -27,25 +30,12 @@ function stableShortHash(input: string): string {
   return (hash >>> 0).toString(36)
 }
 
-function parseScores(raw: unknown): CourseScores | null {
-  if (!raw || typeof raw !== 'object') return null
-  const record = raw as Record<string, unknown>
-  const overall = Number(record.overall)
-  const grading = Number(record.grading)
-  const workload = Number(record.workload)
-  const gain = Number(record.gain)
-  if ([overall, grading, workload, gain].some((v) => !Number.isFinite(v) || v < 1 || v > 5)) {
-    return null
-  }
-  return { overall, grading, workload, gain }
-}
-
 function parseInlineScores(line: string): CourseScores | null {
   const m = line.match(
     /综合\s*([0-5](?:\.\d)?)\s*\/5[\s｜|]+给分\s*([0-5](?:\.\d)?)\s*\/5[\s｜|]+轻松(?:度)?\s*([0-5](?:\.\d)?)\s*\/5[\s｜|]+收获\s*([0-5](?:\.\d)?)\s*\/5/,
   )
   if (!m) return null
-  return parseScores({
+  return normalizeScores({
     overall: Number(m[1]),
     grading: Number(m[2]),
     workload: Number(m[3]),
@@ -139,6 +129,7 @@ export function parseStructuredReviews(
   meta: {
     courseTitle: string
     courseUrl: string
+    reviewNamespace?: string
     college: string
     collegeShort: string
   },
@@ -150,7 +141,7 @@ export function parseStructuredReviews(
 
   const results: PublishedReview[] = []
   const usedIds = new Set<string>()
-  const normalizedCourseUrl = decodeURIComponent(meta.courseUrl).replace(/\.html$/, '')
+  const normalizedCourseUrl = decodeURIComponent(meta.reviewNamespace || meta.courseUrl).replace(/\.html$/, '')
 
   for (let i = 0; i < matches.length; i++) {
     const curr = matches[i]
@@ -171,6 +162,9 @@ export function parseStructuredReviews(
       const parts = paren[1].split(/[｜|]/).map((s) => s.trim())
       term = parts[0] || ''
       teacher = parts[1] || ''
+      if (parts.length > 2 || !validTeacher(teacher)) {
+        throw new Error('授课教师请仅填写大写拼音首字母 ' + meta.courseUrl)
+      }
     }
 
     const explicitIdMatch = slice.match(/<!--\s*review-id:\s*([a-zA-Z0-9_-]+)\s*-->/)
@@ -178,8 +172,7 @@ export function parseStructuredReviews(
     const author = cleanAuthor(extractField(slice, ['评价署名', '署名']))
     const scoreLine = extractField(slice, ['评分参考', '评分'])
     const scores = scoreLine ? parseInlineScores(scoreLine) : null
-    const gradeBandRaw = extractField(slice, ['成绩区间', '匿名成绩区间'])
-    const gradeBand = gradeBandRaw.includes('暂不透露') ? '' : gradeBandRaw
+    if (scoreLine && !scores) throw new Error('评分格式不完整 ' + meta.courseUrl)
     const tagsRaw = extractField(slice, ['印象标签', '课程标签', '标签'])
     const tags = tagsRaw
       ? Array.from(tagsRaw.matchAll(/#([^\s`#]+)/g)).map((m) => m[1].trim())
@@ -202,12 +195,8 @@ export function parseStructuredReviews(
       explicitIdField ||
       `r-${stableShortHash(fingerprintSeed || `idx-${i + 1}`)}`
 
-    let stableId = `${normalizedCourseUrl}::${baseKey}`
-    let suffix = 2
-    while (usedIds.has(stableId)) {
-      stableId = `${normalizedCourseUrl}::${baseKey}-${suffix}`
-      suffix += 1
-    }
+    const stableId = `${normalizedCourseUrl}::${baseKey}`
+    if (usedIds.has(stableId)) throw new Error('评价编号重复，请分配唯一 review-id ' + stableId)
     usedIds.add(stableId)
 
     results.push({
@@ -222,7 +211,6 @@ export function parseStructuredReviews(
       teacher,
       author,
       scores,
-      gradeBand,
       tags,
       attendance,
       grading,
@@ -234,40 +222,12 @@ export function parseStructuredReviews(
   return results
 }
 
-/**
- * 提取成绩区间分布：正文评价存在成绩区间时以正文聚合为准，防止与 frontmatter 重复叠加翻倍
- */
-function extractGradeDistribution(
-  reviews: PublishedReview[],
-  fmDist: unknown,
-): Record<string, number> {
-  const fromReviews: Record<string, number> = {}
-  let hasReviewGrades = false
-  for (const r of reviews) {
-    if (r.gradeBand) {
-      fromReviews[r.gradeBand] = (fromReviews[r.gradeBand] || 0) + 1
-      hasReviewGrades = true
-    }
-  }
-  if (hasReviewGrades) return fromReviews
-
-  const dist: Record<string, number> = {}
-  if (fmDist && typeof fmDist === 'object') {
-    for (const [k, v] of Object.entries(fmDist as Record<string, unknown>)) {
-      const n = Number(v)
-      if (!Number.isNaN(n) && n > 0) dist[k] = n
-    }
-  }
-  return dist
-}
-
 function aggregateScores(
-  fmScores: CourseScores | null,
   reviews: PublishedReview[],
 ): { scores: CourseScores | null; scoredCount: number } {
   const withScores = reviews.filter((r) => r.scores !== null)
   if (withScores.length === 0) {
-    return { scores: fmScores, scoredCount: fmScores ? 1 : 0 }
+    return { scores: null, scoredCount: 0 }
   }
   const sum = { overall: 0, grading: 0, workload: 0, gain: 0 }
   for (const r of withScores) {
@@ -307,8 +267,8 @@ function extractFallbackSummary(src: string): string {
 
 export default createContentLoader('courses/**/*.md', {
   includeSrc: true,
-  transform(rawData): CourseItem[] {
-    const items: CourseItem[] = []
+  transform(rawData): FullCourse[] {
+    const items: FullCourse[] = []
 
     for (const page of rawData) {
       const normalizedUrl = decodeURIComponent(page.url)
@@ -351,6 +311,9 @@ export default createContentLoader('courses/**/*.md', {
               .filter(Boolean)
           : []
 
+      if (teachers.some(name => !/^[A-Z]+$/.test(name))) {
+        throw new Error('请核对课程页教师代号 ' + page.url)
+      }
       const rawInstitutes = page.frontmatter?.institutes
       const institutes = Array.isArray(rawInstitutes)
         ? rawInstitutes.map((inst) => String(inst).trim()).filter(Boolean)
@@ -358,7 +321,10 @@ export default createContentLoader('courses/**/*.md', {
 
       const schedules = parseSchedules(page.frontmatter?.schedules)
 
+      const term = String(page.frontmatter.term || '').trim()
+      const identity = identifyOffering(term, schedules.map(s => s.code), page.frontmatter.courseId)
       const reviews = parseStructuredReviews(src, {
+        reviewNamespace: identity.originalUrl || identity.offeringId,
         courseTitle: title,
         courseUrl: page.url,
         college,
@@ -374,11 +340,11 @@ export default createContentLoader('courses/**/*.md', {
         .filter((a): a is string => Boolean(a))
 
       const { scores, scoredCount } = aggregateScores(
-        parseScores(page.frontmatter?.scores),
         reviews,
       )
 
       items.push({
+        ...identity,
         url: page.url,
         title,
         college,
@@ -390,7 +356,7 @@ export default createContentLoader('courses/**/*.md', {
         hoursNum: Number(page.frontmatter?.hoursNum || 0),
         teachMode: String(page.frontmatter?.teachMode || '课堂讲授'),
         examMode: String(page.frontmatter?.examMode || '见教学大纲'),
-        term: String(page.frontmatter?.term || ''),
+        term,
         capacity: Number(page.frontmatter?.capacity || 0),
         enrolled: Number(page.frontmatter?.enrolled || 0),
         hasTeamTeachers: Boolean(page.frontmatter?.hasTeamTeachers),
@@ -398,16 +364,14 @@ export default createContentLoader('courses/**/*.md', {
         institutes,
         schedules,
         scores,
-        gradeDistribution: extractGradeDistribution(
-          reviews,
-          page.frontmatter?.gradeDistribution,
-        ),
         tags: studentTags,
         summary: String(
           page.frontmatter?.summary || extractFallbackSummary(src),
         ),
         reviewCount,
         scoredReviewCount: scoredCount,
+        latestReviewDate: [...src.matchAll(/<!--\s*accepted-on:\s*(\d{4}-\d{2}-\d{2})\s*-->/g)]
+          .map(m => m[1]).sort().at(-1) || '',
         reviewAuthors,
         reviews,
         folderOrder,
@@ -415,6 +379,7 @@ export default createContentLoader('courses/**/*.md', {
       })
     }
 
+    validateOfferings(items)
     return items.sort((a, b) => {
       if (a.folderOrder !== b.folderOrder) {
         return a.folderOrder.localeCompare(b.folderOrder, 'zh-CN', {

@@ -1,8 +1,7 @@
-import { data as publishedCourses } from './courses.data'
+import { data as publishedCourses } from './catalog.data'
 import type {
   CourseItem,
   CourseScores,
-  GradeBandKey,
   PublishedReview,
 } from './schema'
 
@@ -47,12 +46,12 @@ export interface LocalReviewPreviewRecord {
   id: string
   courseTitle: string
   courseUrl: string
+  offeringId?: string
   college: string
   collegeShort: string
   term: string
   teacher: string
   scores: CourseScores | null
-  gradeBand: GradeBandKey
   tags: string[]
   attendance: string
   grading: string
@@ -90,12 +89,12 @@ function readLocalPreviews(): LocalReviewPreviewRecord[] {
 export function saveLocalReviewPreview(params: {
   courseTitle: string
   courseUrl: string
+  offeringId?: string
   college: string
   collegeShort: string
   term: string
   teacher: string
   scores: CourseScores | null
-  gradeBand: GradeBandKey
   tags: string[]
   attendance: string
   grading: string
@@ -108,12 +107,12 @@ export function saveLocalReviewPreview(params: {
     id: `preview-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
     courseTitle: params.courseTitle.trim(),
     courseUrl: params.courseUrl,
+    offeringId: params.offeringId,
     college: params.college.trim(),
     collegeShort: params.collegeShort.trim(),
     term: params.term.trim() || '2026 秋',
     teacher: params.teacher.trim().toUpperCase(),
     scores: params.scores ? { ...params.scores } : null,
-    gradeBand: params.gradeBand || '',
     tags: [...params.tags],
     attendance: params.attendance.trim(),
     grading: params.grading.trim(),
@@ -163,7 +162,6 @@ function toPublishedReview(
     teacher: rec.teacher,
     author: rec.includeInLeaderboard ? rec.nickname : '',
     scores: rec.scores,
-    gradeBand: rec.gradeBand,
     tags: rec.tags,
     attendance: rec.attendance,
     grading: rec.grading,
@@ -175,28 +173,12 @@ function toPublishedReview(
 }
 
 export function getLocalPreviewReviewsForCourse(
-  courseUrl: string,
+  course: CourseItem,
   baseCount = 0,
 ): PublishedReview[] {
   return readLocalPreviews()
-    .filter((r) => r.courseUrl === courseUrl)
+    .filter(r => r.offeringId ? r.offeringId === course.offeringId : r.courseUrl === course.originalUrl)
     .map((rec, idx) => toPublishedReview(rec, baseCount + idx + 1))
-}
-
-export function getAllReviewsByUser(nickname: string): PublishedReview[] {
-  const target = nickname.trim()
-  if (!target) return []
-
-  const results: PublishedReview[] = []
-  for (const course of publishedCourses) {
-    for (const rev of course.reviews) {
-      if (rev.author.trim() === target) {
-        results.push(rev)
-      }
-    }
-  }
-
-  return results
 }
 
 /**
@@ -260,11 +242,12 @@ export function loadCourseLeaderboard(
   const active = candidates.filter((c) =>
     dimension === 'reviews'
       ? c.effectiveReviewCount > 0
-      : c.effectiveScores !== null,
+      : c.effectiveScores !== null && c.course.scoredReviewCount >= 3,
   )
 
   active.sort((a, b) => {
     if (b.metricValue !== a.metricValue) return b.metricValue - a.metricValue
+    if (dimension === 'reviews') return a.course.title.localeCompare(b.course.title, 'zh-CN')
     if ((b.rawScore ?? 0) !== (a.rawScore ?? 0)) {
       return (b.rawScore ?? 0) - (a.rawScore ?? 0)
     }
@@ -331,11 +314,11 @@ export async function loadReviewLeaderboard(): Promise<ReviewLeaderboardData> {
   }
 }
 
-export function loadCommunityOverviewStats(): CommunityOverviewStats {
-  const courseCount = publishedCourses.length
+export function loadCommunityOverviewStats(catalog = publishedCourses): CommunityOverviewStats {
+  const courseCount = catalog.length
   return {
     courseCount,
-    reviewCount: publishedCourses.reduce((sum, course) => sum + course.reviewCount, 0),
-    userCount: new Set(publishedCourses.flatMap((course) => course.reviewAuthors)).size,
+    reviewCount: catalog.reduce((sum, course) => sum + course.reviewCount, 0),
+    userCount: new Set(catalog.flatMap((course) => course.reviewAuthors)).size,
   }
 }

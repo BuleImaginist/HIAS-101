@@ -1,3 +1,4 @@
+export const INITIAL_TERM = '2026 秋'
 export const ACTIVE_TERM: string = '2026 秋'
 export const REFERENCE_FIRST_MONDAY = '2026-09-07'
 

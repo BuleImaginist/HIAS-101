@@ -137,6 +137,8 @@ const guidedUpdateUrl = computed(() =>
 .fact-date {
   font-size: 12.5px;
   color: var(--hias-text-3);
-  white-space: nowrap;
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 </style>

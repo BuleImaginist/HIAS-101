@@ -38,7 +38,7 @@ const draft = ref('')
 
 const liveModeration = computed(() =>
   moderateFields([
-    { label: '评论署名', value: nickname.value },
+    { label: '笔记署名', value: nickname.value },
     { label: '评论内容', value: draft.value },
   ]),
 )
@@ -82,15 +82,25 @@ async function refresh() {
 }
 
 async function handleLike() {
-  const res = await toggleThreadLike(props.threadId, likedByMe.value)
-  likes.value = res.likes
-  likedByMe.value = res.likedByMe
+  errorMsg.value = ''
+  try {
+    const res = await toggleThreadLike(props.threadId, likedByMe.value)
+    likes.value = res.likes
+    likedByMe.value = res.likedByMe
+  } catch {
+    errorMsg.value = '本机保存失败，请检查浏览器存储权限。'
+  }
 }
 
 async function handleReaction(emoji: string) {
-  const res = await toggleThreadReaction(props.threadId, emoji)
-  reactionCounts.value = res.counts
-  myReactions.value = res.mine
+  errorMsg.value = ''
+  try {
+    const res = await toggleThreadReaction(props.threadId, emoji)
+    reactionCounts.value = res.counts
+    myReactions.value = res.mine
+  } catch {
+    errorMsg.value = '本机保存失败，请检查浏览器存储权限。'
+  }
 }
 
 function insertEmoji(emoji: string) {
@@ -102,7 +112,7 @@ function insertEmoji(emoji: string) {
 async function handleSubmit() {
   errorMsg.value = ''
   if (!draft.value.trim()) {
-    errorMsg.value = '请先输入评论内容'
+    errorMsg.value = '请先输入内容'
     return
   }
 
@@ -127,7 +137,12 @@ async function handleSubmit() {
 }
 
 function handleDeleteLocal(commentId: string) {
-  comments.value = deleteLocalComment(props.threadId, commentId)
+  errorMsg.value = ''
+  try {
+    comments.value = deleteLocalComment(props.threadId, commentId)
+  } catch {
+    errorMsg.value = '本机保存失败，请检查浏览器存储权限。'
+  }
 }
 
 onMounted(() => {
@@ -137,12 +152,15 @@ onMounted(() => {
 </script>
 
 <template>
-  <div class="review-thread" :aria-label="`${reviewTitle} 自由评论区`">
+  <div class="review-thread" :aria-label="`${reviewTitle} 笔记与表态`">
+    <small v-if="!isCloud">笔记和表态仅自己在本浏览器可见。需要纠错请联系维护者。</small>
+    <p v-if="errorMsg" class="composer-err" role="alert">{{ errorMsg }}</p>
     <div class="thread-bar">
       <button
         type="button"
         class="thread-action"
         :class="{ 'is-active': likedByMe }"
+        :aria-pressed="likedByMe"
         @click="handleLike"
       >
         <span>👍</span>
@@ -154,10 +172,11 @@ onMounted(() => {
         type="button"
         class="thread-action"
         :class="{ 'is-active': isOpen }"
+        :aria-expanded="isOpen"
         @click="isOpen = !isOpen"
       >
         <span>💬</span>
-        <span>{{ comments.length > 0 ? `评论 (${comments.length})` : '自由评论' }}</span>
+        <span>{{ isCloud ? '评论' : '本机笔记' }}{{ comments.length ? ' (' + comments.length + ')' : '' }}</span>
       </button>
 
       <!-- 预置 Emoji 快捷表态 -->
@@ -182,9 +201,9 @@ onMounted(() => {
 
     <div v-if="isOpen" class="thread-panel">
       <div v-if="!isCloud" class="local-mode-tip">
-        当前处于纯静态本机体验模式：评论、点赞与表情仅保存在当前浏览器（部署云端评论接口后自动全院共享）。
+        清除浏览器数据会删除本机记录。请勿在公共电脑上保存私密信息。
       </div>
-      <div v-if="isLoading" class="thread-empty">正在加载评论...</div>
+      <div v-if="isLoading" class="thread-empty">正在读取记录…</div>
 
       <ul v-else-if="comments.length > 0" class="comment-list">
         <li v-for="item in comments" :key="item.id" class="comment-item">
@@ -215,13 +234,12 @@ onMounted(() => {
           rows="2"
           :maxlength="FIELD_LIMITS.comment"
           class="composer-input"
-          placeholder="针对这条评价自由评论或追问细节（已开启安全审核，请勿含脏话、人身攻击或隐私信息）"
+          placeholder="记下你想保留的提示，请勿填写个人隐私信息"
         />
 
         <div v-if="!liveModeration.ok" class="composer-err">
           {{ liveModeration.message }}
         </div>
-        <div v-else-if="errorMsg" class="composer-err">{{ errorMsg }}</div>
 
         <div class="composer-foot">
           <div class="composer-left">
@@ -231,7 +249,7 @@ onMounted(() => {
               :maxlength="FIELD_LIMITS.nickname"
               class="nick-input"
               placeholder="署名（默认匿名）"
-              aria-label="评论署名"
+              aria-label="笔记署名"
             />
             <EmojiPickerBar @pick="insertEmoji" />
             <span class="comment-counter">
@@ -245,7 +263,7 @@ onMounted(() => {
             :disabled="isSubmitting || !draft.trim() || !liveModeration.ok"
             @click="handleSubmit"
           >
-            {{ isSubmitting ? '发送中...' : '发表评论' }}
+            {{ isSubmitting ? '保存中…' : isCloud ? '发表评论' : '保存本机笔记' }}
           </button>
         </div>
       </div>

@@ -2,13 +2,18 @@
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { withBase } from 'vitepress'
 import {
-  getAllReviewsByUser,
   loadReviewLeaderboard,
   type ReviewLeaderboardEntry,
 } from '../../data/review-leaderboard-store'
 import { SITE_CONFIG } from '../../data/site-config'
 import FormattedRichText from './FormattedRichText.vue'
 import type { PublishedReview } from '../../data/schema'
+
+import { data as signedReviews } from '../../data/signed-reviews.data'
+
+function getAllReviewsByUser(nickname: string) {
+  return signedReviews.filter(review => review.author.trim() === nickname.trim())
+}
 
 const targetNickname = ref('')
 const userReviews = ref<PublishedReview[]>([])
@@ -79,7 +84,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="user-shell">
+  <main class="user-shell">
     <div class="user-container">
       <div class="top-nav-row">
         <a :href="withBase('/leaderboard?tab=users')" class="back-link">← 排行榜</a>
@@ -131,12 +136,9 @@ onBeforeUnmount(() => {
               </div>
             </div>
 
-            <div v-if="rev.scores || rev.gradeBand" class="rev-sub-scores">
+            <div v-if="rev.scores" class="rev-sub-scores">
               <span v-if="rev.scores">
                 给分 {{ rev.scores.grading }} · 轻松 {{ rev.scores.workload }} · 收获 {{ rev.scores.gain }}
-              </span>
-              <span v-if="rev.gradeBand" class="grade-pill">
-                成绩区间：{{ rev.gradeBand }}
               </span>
             </div>
 
@@ -178,7 +180,7 @@ onBeforeUnmount(() => {
 
             <div class="rev-foot">
               <a :href="withBase(rev.courseUrl)" class="go-course-link">
-                前往《{{ rev.courseTitle }}》课程页查看详情与评论 →
+                前往《{{ rev.courseTitle }}》课程页查看详情与笔记 →
               </a>
             </div>
           </article>
@@ -221,7 +223,7 @@ onBeforeUnmount(() => {
         </div>
       </section>
     </div>
-  </div>
+  </main>
 </template>
 
 <style scoped>
@@ -397,13 +399,6 @@ onBeforeUnmount(() => {
   font-size: 13.5px;
   color: var(--hias-text-2);
   margin-bottom: 10px;
-}
-
-.grade-pill {
-  padding: 2px 10px;
-  border-radius: var(--hias-radius-pill);
-  background: var(--hias-bg-surface);
-  font-weight: 600;
 }
 
 .rev-tags {

@@ -40,13 +40,18 @@ import { data as overview } from '../../data/overview.data'
 
         <div class="home-metrics" aria-label="社区共建数据">
           <a :href="withBase('/leaderboard')" class="metric-link">
-            <span class="metric-num">{{ overview.posts }}</span>
-            <span class="metric-unit">篇经验帖</span>
+            <span class="metric-num">{{ overview.reviews }}</span>
+            <span class="metric-unit">条课程评价</span>
+          </a>
+          <span class="metric-sep" aria-hidden="true" />
+          <a :href="withBase('/life/')" class="metric-link">
+            <span class="metric-num">{{ overview.guides }}</span>
+            <span class="metric-unit">篇办事指南</span>
           </a>
           <span class="metric-sep" aria-hidden="true" />
           <a :href="withBase('/leaderboard?tab=users')" class="metric-link">
             <span class="metric-num">{{ overview.authors }}</span>
-            <span class="metric-unit">位署名贡献者</span>
+            <span class="metric-unit">个署名昵称</span>
           </a>
         </div>
       </section>
@@ -338,7 +343,7 @@ import { data as overview } from '../../data/overview.data'
 /* 对齐双卡宽度的两列数据栏 */
 .home-metrics {
   display: grid;
-  grid-template-columns: 1fr auto 1fr;
+  grid-template-columns: 1fr auto 1fr auto 1fr;
   align-items: center;
   width: 100%;
   padding: 16px 20px;
@@ -543,5 +548,10 @@ import { data as overview } from '../../data/overview.data'
   .home-inner {
     animation: none;
   }
+}
+@media (max-width: 600px) {
+  .home-metrics { padding: 12px 4px; }
+  .metric-link { flex-direction: column; align-items: center; gap: 6px; padding: 0; }
+  .metric-unit { font-size: 12px; }
 }
 </style>

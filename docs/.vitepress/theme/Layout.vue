@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, defineAsyncComponent } from 'vue'
+import { useSidebarAccessibility } from './sidebar-accessibility'
 import DefaultTheme from 'vitepress/theme'
 import { useRoute, useData } from 'vitepress'
 import CommunityRulesModal from './components/CommunityRulesModal.vue'
@@ -11,6 +12,7 @@ const ReviewCommentBox = defineAsyncComponent(() => import('./components/ReviewC
 const CommentSlot = defineAsyncComponent(() => import('./components/CommentSlot.vue'))
 const SchedulePlannerDrawer = defineAsyncComponent(() => import('./components/SchedulePlannerDrawer.vue'))
 
+useSidebarAccessibility()
 const { Layout } = DefaultTheme
 const route = useRoute()
 const { frontmatter } = useData()
@@ -74,9 +76,12 @@ const showScheduleFab = computed(() => {
     </template>
     <template #doc-after>
       <CourseReviewThreads v-if="isCourseDetailPage" />
+      <p v-if="isCourseDetailPage || isLifeDetailPage">
+        <a href="mailto:blueartistf@gmail.com">私下纠错或申请撤稿</a> · 请附页面链接和段落位置，无需提供证件。
+      </p>
       <CommentSlot v-if="isCourseDetailPage" />
       <section v-if="isLifeDetailPage" class="life-feedback-slot">
-        <h3 class="life-feedback-heading">最新实测打卡 / 窗口变动留言</h3>
+        <h3 class="life-feedback-heading">我的办事笔记</h3>
         <ReviewCommentBox
           :key="lifeThreadId"
           :thread-id="lifeThreadId"
