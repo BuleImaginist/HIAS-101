@@ -56,16 +56,13 @@ import { data as overview } from '../../data/overview.data'
         </div>
       </section>
 
-      <figure class="home-epigraph">
+      <figure class="home-epigraph" lang="es">
         <span class="epigraph-rule" aria-hidden="true" />
-        <blockquote class="epigraph-zh">
-          我就是我与我的处境 若我不拯救我的处境 我便无法拯救我自己
-        </blockquote>
-        <p class="epigraph-orig" lang="es">
+        <blockquote class="epigraph-orig">
           Yo soy yo y mi circunstancia, y si no la salvo a ella no me salvo yo.
-        </p>
+        </blockquote>
         <figcaption class="epigraph-cite">
-          —— 何塞·奥尔特加·加塞特，《堂吉诃德的沉思》（1914）
+          — José Ortega y Gasset, <cite>Meditaciones del Quijote</cite> (1914)
         </figcaption>
       </figure>
 
@@ -409,24 +406,14 @@ import { data as overview } from '../../data/overview.data'
   margin-bottom: clamp(18px, 3vh, 26px);
 }
 
-.epigraph-zh {
-  margin: 0;
-  font-family: 'Songti SC', 'Noto Serif SC', 'Source Han Serif SC', 'STSong', Georgia, serif;
-  font-size: clamp(17.5px, 2.2vw, 23px);
-  font-weight: 500;
-  line-height: 1.72;
-  color: var(--hias-text-1);
-  letter-spacing: 0.025em;
-  text-wrap: balance;
-}
-
 .epigraph-orig {
-  margin: 10px 0 0;
+  margin: 0;
   font-family: Georgia, 'Times New Roman', serif;
   font-style: italic;
-  font-size: clamp(12.5px, 1.35vw, 15px);
+  font-size: clamp(17px, 2vw, 22px);
   line-height: 1.55;
-  color: var(--hias-text-3);
+  color: var(--hias-text-1);
+  text-wrap: balance;
   max-width: 92%;
 }
 
@@ -435,6 +422,7 @@ import { data as overview } from '../../data/overview.data'
   font-size: clamp(12.5px, 1.3vw, 14.5px);
   color: var(--hias-text-2);
   letter-spacing: 0.02em;
+  text-wrap: balance;
 }
 
 .home-foot {
